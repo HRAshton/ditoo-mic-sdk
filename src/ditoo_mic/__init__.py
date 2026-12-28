@@ -32,3 +32,7 @@ from .backend import DeviceBackend
 from .protocol.registry import ArgumentSpec, CommandSpec
 
 __all__ += ["DeviceAPI", "DeviceBackend", "ArgumentSpec", "CommandSpec"]
+
+from .features import COMMAND_SPECS, DOMAIN_COMMANDS, decode_response
+
+__all__ += ["COMMAND_SPECS", "DOMAIN_COMMANDS", "decode_response"]

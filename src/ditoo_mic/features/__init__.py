@@ -14,6 +14,7 @@ from .notifications import COMMANDS as notifications_commands
 from .games import COMMANDS as games_commands
 from .tools import COMMANDS as tools_commands
 from .settings import COMMANDS as settings_commands
+from .basic import COMMANDS as basic_commands
 from .weather import WEATHER_ICONS, forecast_payload
 from .tools import TOOLS, countdown
 from .games import KEYS
@@ -34,10 +35,35 @@ def _merge(*groups):
 
 FEATURES = _merge(clock_commands, lighting_commands, display_commands_commands, audio_commands, alarms_commands, sleep_commands, power_commands, planner_commands, celebrations_commands, weather_commands, notifications_commands, games_commands, tools_commands, settings_commands)
 
+COMMAND_SPECS = _merge(FEATURES, basic_commands)
+
 
 def build_feature(name: str, *values, model="DitooMic"):
     try:
-        spec = FEATURES[name]
+        spec = COMMAND_SPECS[name]
     except KeyError as exc:
         raise ValueError(f"unknown feature: {name}") from exc
     return spec.frame(*values, model=model), spec.is_query(*values)
+
+
+def decode_response(name, data):
+    return COMMAND_SPECS[name].decode(data)
+
+
+DOMAIN_COMMANDS = {
+    "clock": _merge(clock_commands, {n:basic_commands[n] for n in ("clock","time-set")}),
+    "lighting": lighting_commands,
+    "display": _merge(display_commands_commands, {n:basic_commands[n] for n in ("brightness","display-status","display-settings")}),
+    "audio": _merge(audio_commands, {n:basic_commands[n] for n in ("volume-get","volume-set","playback-get","playback-set")}),
+    "karaoke": {n:basic_commands[n] for n in ("mic-status","karaoke-get","karaoke-set","record")},
+    "alarms": _merge(alarms_commands, {"alarm-get":basic_commands["alarm-get"]}),
+    "sleep": _merge(sleep_commands, {"sleep-get":basic_commands["sleep-get"]}),
+    "power": _merge(power_commands, {"power-off-get":basic_commands["power-off-get"]}),
+    "planner": planner_commands,
+    "celebrations": celebrations_commands,
+    "weather": weather_commands,
+    "notifications": notifications_commands,
+    "games": games_commands,
+    "tools": tools_commands,
+    "settings": settings_commands,
+}
