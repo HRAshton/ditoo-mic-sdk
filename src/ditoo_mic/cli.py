@@ -14,7 +14,7 @@ from .discovery import paired_devices, spp_channels
 from datetime import datetime
 from dataclasses import asdict
 from .alarms import decode_alarms
-from .settings import display_settings, decode_power
+from .settings import display_settings, decode_power, decode_sleep
 from .assets import planner_asset, indexed_asset, boot_asset
 from .display import encode_slot_animation, MAX_SLOT_BYTES
 from .client import Client
@@ -42,6 +42,7 @@ MANAGEMENT = {
 }
 COMMANDS = {
     "display-settings": {"description":"Read full display configuration","effect":"read"},
+    "celebration-list": {"description":"Read all ten celebration slots","effect":"read"},
     "animation-save": {"description":"Experimental persistent animation transfer","effect":"write"},
     "asset-set": {"description":"Experimental indexed device asset upload","effect":"write"},
     "planner-set": {"description":"Experimental planner record with asset","effect":"write"},
@@ -298,6 +299,14 @@ def main(argv=None):
         if a.command == "ports":
             emit({"ok": True, "ports": serial_ports()})
             return 0
+        if a.command == "celebration-list":
+            if a.dry_run:
+                emit({"ok":True,"status":"dry-run","packet_hex":Frame(0x53).encode().hex(" ")})
+                return 0
+            with session(a) as client:
+                records=client.list_celebrations()
+            emit({"ok":True,"records":records})
+            return 0
         if a.command == "sd-list":
             if a.dry_run:
                 emit({"ok": True, "status": "dry-run", "packet_hex": Frame(0x7D).encode().hex(" "),
@@ -376,6 +385,8 @@ def main(argv=None):
                     out["data"] = {"mode": data[0], "brightness": data[6]}
                 elif a.command == "display-settings":
                     out["data"] = display_settings(data)
+                elif a.command == "sleep-scene-get":
+                    out["data"] = decode_sleep(data)
                 elif a.command == "power-schedule-get":
                     out["data"] = decode_power(data)
                 elif a.command == "planner-get" and data:

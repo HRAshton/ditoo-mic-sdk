@@ -8,7 +8,7 @@ Use ditoo capabilities for argument schemas and COMMAND --help for exact syntax.
 | --- | --- | --- |
 | Clock | clock-set, clock-format-get/set, clock-preview | CmdManager.E2/Y0/r3/F2, LightClockFragment |
 | Lighting | light-set, button-light, visualizer, special-display, gallery-mode | CmdManager.A2/s2/D2/G2/y2, LightAuraFragment |
-| LED text | led-text, led-text-slot | CmdManager.B1/C1 |
+| LED text | led-text, led-speed, led-mode | CmdManager.B1/C1/g1; D3.c.D/F |
 | Saved channels | slot-select/current/clear/duration-get/duration-set, gif-duration, gif-speed | CmdManager.q1/u/g/v/X1/S1 |
 | Device | name-set, brightness-get, device-info, audio-source-get, sd-status, temperature-unit-get | CmdManager.B0/M/y/s0/V0 |
 | Power | power-schedule-get/set, power-channel-get/set, startup-voice-volume-get/set | CmdManager.f0/C0/g0/W2/S0/I1 |
@@ -33,3 +33,23 @@ present in the shared payload and does not imply an FM tuner.
 
 Correction: planner opcode 57 00 reads the enabled state; 57 01 disables
 the current planner. It does not read individual slots.
+
+
+## Additional configuration
+
+- celebration-set INDEX ENABLED MONTH DAY HOUR MINUTE GIF TITLE: 54 with
+  seven bytes and 32 bytes UTF-16BE title, padded with zeros. CmdManager.I2,
+  SendModel.d and MemorialGetInfo. The CLI validates month/day and title length.
+- celebration-list: 53 empty; ten 39-byte records, each containing its index.
+  The SDK accepts a complete set only; no partial response counts as success.
+- weather-forecast ISO_TIMESTAMP JSON_PAIRS: 5D, year LE16, month/day/hour/minute,
+  count, signed temperature and icon pairs, three trailing zero bytes.
+  CmdManager.N2 and WeatherModel.sendTempChange. No weather service calls.
+- weather-display-set MODE1 MODE2 MODE3 MODE4 MODE5 INTERVAL: 5E, five raw
+  values and LE16 interval (CmdManager.E1).
+- sleep-scene-get: A2 empty; duration/mode/enable/base100 frequency/volume/RGB/light
+  from u.java and SleepViewModel.
+- notification-preview INDEX: 50 one byte with reserved icon 8 skipped (CmdManager.b0).
+- alarm-voice record|play|stop INDEX: 82 action 0/1/2 + slot; record only with consent.
+- led-mode ENABLED: 6E flag. led-speed sets scrolling speed, not slot selection.
+- visualizer-custom INDEX: B6 index; FF query. CmdManager.a2/Q.

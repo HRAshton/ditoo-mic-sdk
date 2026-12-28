@@ -160,3 +160,5 @@ The dry-run shows the preliminary count request without reading hardware.
 ## Device configuration and native assets
 
 See [SETTINGS.md](SETTINGS.md) and [ASSETS.md](ASSETS.md). The command registry supplies exact positional schemas; use capabilities and command --help. Planner-get no longer accepts a slot index: 57 00 queries the planner enabled state, 57 01 stops it. Experimental uploads require --experimental for live sends.
+
+Celebration-list reads all ten records; celebration-set writes annual date/time, title and GIF flag. The old planner-get INDEX syntax has been removed. For weather-forecast, provide a timestamp and JSON list of [temperature,icon] pairs. See SETTINGS.md for exact wire fields.

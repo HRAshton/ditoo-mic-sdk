@@ -4,6 +4,8 @@ The command registry drives both library and CLI validation. Raw replies
 remain raw until captured on hardware. No automatic retries of mutations.
 """
 from dataclasses import dataclass
+from datetime import datetime, date
+import json
 from typing import Any
 from .protocol import Frame
 from .alarms import Alarm
@@ -133,7 +135,54 @@ SLEEP_ARGS = (number("mode"), binary("enabled"), number("frequency_tenths", 0, 1
               number("volume", 0, 100), *rgb(), number("light", 0, 100))
 
 
+def celebration_payload(index,enabled,month,day,hour,minute,gif,title):
+    # 2000 is a leap year, so Feb 29 is accepted as an annual date.
+    date(2000,month,day)
+    text=title.encode("utf-16-be")
+    if len(text)>32 or "\0" in title:
+        raise ValueError("celebration title exceeds 16 UTF-16 code units or contains NUL")
+    return bytes([index,enabled,month,day,hour,minute,gif])+text.ljust(32,b"\0")
+
+
+def forecast_payload(when, points_json):
+    d=datetime.fromisoformat(when)
+    points=json.loads(points_json)
+    if not isinstance(points,list) or not 1<=len(points)<=255:
+        raise ValueError("forecast requires 1..255 [temperature,icon] pairs")
+    values=[]
+    for point in points:
+        if not isinstance(point,list) or len(point)!=2:
+            raise ValueError("expected [temperature,icon]")
+        temp,icon=point
+        if type(temp) is not int or not -128<=temp<=127 or icon not in WEATHER_ICONS:
+            raise ValueError("invalid forecast point")
+        values.extend([temp&255,WEATHER_ICONS.index(icon)+1])
+    return u16(d.year)+bytes([d.month,d.day,d.hour,d.minute,len(points),*values,0,0,0])
+
+
 FEATURES = {
+    "celebration-set": Feature("Set annual celebration slot with title",0x54,
+                               (number("index",0,9),binary("enabled"),number("month",1,12),
+                                number("day",1,31),number("hour",0,23),number("minute",0,59),
+                                binary("gif"),Argument("title",str)),celebration_payload),
+    "weather-forecast": Feature("Send caller-provided forecast; JSON [temperature,icon] pairs",0x5D,
+                                (Argument("when",str),Argument("points_json",str)),forecast_payload),
+    "weather-display-set": Feature("Set five raw weather display flags and interval LE16",0x5E,
+                                   (number("mode1"),number("mode2"),number("mode3"),
+                                    number("mode4"),number("mode5"),number("interval",0,65535)),
+                                   lambda a,b,c,d,e,t: bytes([a,b,c,d,e])+u16(t)),
+    "sleep-scene-get": Feature("Read complete sleep scene",0xA2,(),empty,True),
+    "notification-preview": Feature("Preview notification icon (app index)",0x50,
+                                    (number("index",0,254),),lambda i: one(i+int(i>=8))),
+    "alarm-voice": Feature("Record/play/stop custom alarm voice; explicit action",0x82,
+                          (choice("action","record","play","stop"),number("index",0,9)),
+                          lambda a,i: bytes([("record","play","stop").index(a),i])),
+    "led-mode": Feature("Start/stop LED movie mode",0x6E,(binary("enabled"),),one),
+    "visualizer-custom": Feature("Select custom rhythm animation (raw index)",0xB6,
+                                 (number("index",0,254),),one),
+    "visualizer-custom-get": Feature("Read custom rhythm selection",0xB6,(),lambda: bytes([255]),True),
+    "clock-preview-get": Feature("Read clock preview flag",0x26,(),lambda: bytes([255]),True),
+
     "clock-set": Feature("Set complete clock configuration; face 0..13", 0x45,
                          (number("face", 0, 13), *rgb(), number("variant"), binary("flag"),
                           binary("humidity"), binary("weather"), binary("number")),
@@ -153,7 +202,7 @@ FEATURES = {
     "gallery-mode": Feature("Select device gallery channel", 0x45, (), lambda: bytes([2])),
     "led-text": Feature("Send LED text (device font support required)", 0x86,
                         (Argument("text",str),), led_text_payload),
-    "led-text-slot": Feature("Select LED text index", 0x86, (number("index"),), lambda i: bytes([0,i])),
+    "led-speed": Feature("Set LED scrolling speed (raw APK byte)", 0x86, (number("speed",1,255),), lambda i: bytes([0,i])),
     "slot-select": Feature("Select saved channel", 0xBD, (number("slot",0,254),), lambda i: ext(0x17,i)),
     "slot-current": Feature("Query active saved channel", 0xBD, (), lambda: ext(0x17,255), True),
     "slot-clear": Feature("Erase selected saved channel", 0xBD, (number("slot",0,254),), lambda i: ext(0x16,i)),
