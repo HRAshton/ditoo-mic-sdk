@@ -36,6 +36,6 @@ COMMANDS = {
     "weather-now": Feature("Send current temperature and weather icon; not a weather service", 0x5F,
                            (number("temperature", -128, 127), choice("icon", *WEATHER_ICONS)),
                            lambda temp, icon: bytes([temp & 255, WEATHER_ICONS.index(icon) + 1])),
-    "temperature-unit": Feature("Set display temperature unit (raw APK flag)", 0x2B,
+    "temperature-unit": Feature("Set display temperature unit (raw device flag)", 0x2B,
                                 (number("flag", 0, 1),), one),
 }

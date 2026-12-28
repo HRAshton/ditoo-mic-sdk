@@ -1,55 +1,114 @@
-# Additional device commands
+# Device operations
 
-These operations are derived from build 650 of the official Android app.
-All require hardware verification, and shared commands may be firmware-gated.
-Use ditoo capabilities for argument schemas and COMMAND --help for exact syntax.
+Use `ditoo capabilities` for argument schemas and `ditoo COMMAND --help` for precise syntax. The operations below are implemented; physical verification and model-specific support remain pending. Unless noted, arguments are positional.
 
-| Group | Commands | APK evidence |
-| --- | --- | --- |
-| Clock | clock-set, clock-format-get/set, clock-preview | CmdManager.E2/Y0/r3/F2, LightClockFragment |
-| Lighting | light-set, button-light, visualizer, special-display, gallery-mode | CmdManager.A2/s2/D2/G2/y2, LightAuraFragment |
-| LED text | led-text, led-speed, led-mode | CmdManager.B1/C1/g1; D3.c.D/F |
-| Saved channels | slot-select/current/clear/duration-get/duration-set, gif-duration, gif-speed | CmdManager.q1/u/g/v/X1/S1 |
-| Device | name-set, brightness-get, device-info, audio-source-get, sd-status, temperature-unit-get | CmdManager.B0/M/y/s0/V0 |
-| Power | power-schedule-get/set, power-channel-get/set, startup-voice-volume-get/set | CmdManager.f0/C0/g0/W2/S0/I1 |
-| Settings | save-volume-get/set, auto-connect-get/set, energy-get/set, eye-guard-get/set, sound-control-get/set, song-name-get/set, song-name-style-get/style | LightSettingsFragment and CmdManager |
-| Sleep | sleep-scene, sleep-timer, sleep-preview, sleep-preview-volume | SleepViewModel.e/f, CmdManager.F0/G0 |
-| Alarm | alarm-preview, alarm-preview-volume | CmdManager.w0/x0 |
-| DJ mixer | mixer-start/stop/track/new | MixDeviceCmd, CmdManager.L2/K2 |
-| Other | notification-reset, weather-display-get, planner-get, planner-stop | CmdManager.l1, SPP_GET_NET_TEMP_DISP_INFO, PlannerMainFragment |
+## Display and clock
 
-Clock face indices are 0..13 (ClockDitooMic); clock-set takes face, RGB,
-raw variant, flag, humidity, weather, number. Full record writes may replace
-prior settings. Lighting takes RGB, brightness, effect and enabled.
-Slot-clear erases saved channel contents. The app maintains its inventory
-locally; it is not a device list endpoint. LED text uses UTF-16LE; the
-vendor app can send custom font data separately, so arbitrary fonts are not
-guaranteed. Raw flags, intervals and scene IDs remain deliberately raw.
+| Command | Arguments / purpose |
+| --- | --- |
+| clock-set | face (0..13), red, green, blue, variant, flag, humidity, weather, number |
+| clock-format-get / clock-format-set | query / raw 0 or 1 |
+| clock-preview / clock-preview-get | enabled 0/1 / query |
+| light-set | RGB, brightness (0..100), effect (0..4), enabled (0/1) |
+| button-light | left / right / middle |
+| visualizer / special-display | raw preset |
+| gallery-mode | select gallery |
+| visualizer-custom / visualizer-custom-get | raw index / query |
+| led-text / led-speed / led-mode | text / speed / enabled |
+| brightness-get | query |
+| slot-select / slot-clear / slot-current | slot index / erase slot / query |
+| slot-duration-get / slot-duration-set | query / raw LE16 interval |
+| gif-duration / gif-speed | raw LE16 value |
 
-Power schedule uses index, enabled, mode, hour, minute, week mask, RGB.
-Sleep uses mode, enabled, frequency (tenths), volume, RGB, light, with
-minutes as the first parameter for sleep-timer. The frequency field is
-present in the shared payload and does not imply an FM tuner.
+Use display-settings before changing full clock or lighting records. RGB values are 0..255. Refer to [ASSETS.md](ASSETS.md) for uploading data.
 
-Correction: planner opcode 57 00 reads the enabled state; 57 01 disables
-the current planner. It does not read individual slots.
+## Audio and microphone
 
+| Command | Arguments / purpose |
+| --- | --- |
+| audio-source / audio-source-get | bluetooth or sd / query |
+| track | previous / next |
+| sd-status / sd-count / sd-info | query |
+| sd-track | track ID (0..65535) |
+| sd-position / sd-mode | raw position / mode ID |
+| save-volume-get / save-volume-set | query / enabled |
+| song-name-get / song-name-set | query / enabled |
+| song-name-style-get / song-name-style | query / speed, RGB |
+| mixer-start / mixer-stop | none |
+| mixer-track | track, sample, enabled |
+| mixer-new | group, value |
+| sound-control-get / sound-control-set | query / enabled |
 
-## Additional configuration
+SD listing returns count, tracks (id and title), and next_start for pagination. Partial lists fail rather than return success.
 
-- celebration-set INDEX ENABLED MONTH DAY HOUR MINUTE GIF TITLE: 54 with
-  seven bytes and 32 bytes UTF-16BE title, padded with zeros. CmdManager.I2,
-  SendModel.d and MemorialGetInfo. The CLI validates month/day and title length.
-- celebration-list: 53 empty; ten 39-byte records, each containing its index.
-  The SDK accepts a complete set only; no partial response counts as success.
-- weather-forecast ISO_TIMESTAMP JSON_PAIRS: 5D, year LE16, month/day/hour/minute,
-  count, signed temperature and icon pairs, three trailing zero bytes.
-  CmdManager.N2 and WeatherModel.sendTempChange. No weather service calls.
-- weather-display-set MODE1 MODE2 MODE3 MODE4 MODE5 INTERVAL: 5E, five raw
-  values and LE16 interval (CmdManager.E1).
-- sleep-scene-get: A2 empty; duration/mode/enable/base100 frequency/volume/RGB/light
-  from u.java and SleepViewModel.
-- notification-preview INDEX: 50 one byte with reserved icon 8 skipped (CmdManager.b0).
-- alarm-voice record|play|stop INDEX: 82 action 0/1/2 + slot; record only with consent.
-- led-mode ENABLED: 6E flag. led-speed sets scrolling speed, not slot selection.
-- visualizer-custom INDEX: B6 index; FF query. CmdManager.a2/Q.
+Karaoke voice modes: 0 singing idol, 1 EDM C, 2 EDM D, 3 popular, 4 host, 5 studio, 6 original, 7 robot, 8 child. Modes 1 and 2 are excluded for DitooMic5. Recording commands require microSD; streaming is a device setting, not an audio streaming implementation.
+
+## Power and settings
+
+| Command | Arguments / purpose |
+| --- | --- |
+| name-set | UTF-8 name (1..255 bytes) |
+| device-info / firmware-get | raw device information |
+| auto-connect-get / auto-connect-set | query / enabled |
+| energy-get / energy-set | query / enabled |
+| eye-guard-get / eye-guard-set | query / enabled |
+| power-off-get / power-off-set | query / raw 16-bit timer |
+| power-channel-get / power-channel-set | query / raw startup channel |
+| power-schedule-get | nine records |
+| power-schedule-set | index (0..8), enabled, mode, hour, minute, week_mask, RGB |
+| startup-voice-volume-get / startup-voice-volume-set | query / volume |
+
+Flags generally accept 0 or 1; raw fields may depend on firmware. Do not infer timing units for raw intervals.
+
+## Alarms, sleep and events
+
+| Command | Arguments / purpose |
+| --- | --- |
+| alarm-set | index (0..9), enabled, hour, minute, week_mask, mode, trigger_mode, frequency_tenths, volume |
+| alarm-preview | enabled, scene, volume |
+| alarm-preview-volume | volume |
+| alarm-voice | record / play / stop, index |
+| sleep-mode / sleep-color / sleep-light | enabled / RGB / light |
+| sleep-scene-get | read scene |
+| sleep-scene | mode, enabled, frequency_tenths, volume, RGB, light |
+| sleep-timer | minutes, followed by sleep-scene arguments |
+| sleep-preview / sleep-preview-volume | enabled, scene, volume / volume |
+| celebration-set | index (0..9), enabled, month, day, hour, minute, gif, title |
+| celebration-list | read ten records |
+| planner-get / planner-stop | read enabled state / stop |
+
+Week mask uses bit 0 for Sunday through bit 6 for Saturday for alarm schedules. Full schedule writes overwrite the selected record; preserve fields not being changed. Frequency fields do not establish FM tuner support. Celebration titles accept up to 16 UTF-16 code units. Do not record without explicit consent.
+
+## Weather and notifications
+
+```sh
+ditoo weather-now 20 01d
+ditoo weather-forecast 2026-01-01T12:00:00 '[[20,"01d"],[18,"02d"]]'
+ditoo notify 1 "Hello"
+```
+
+Weather values are supplied by the caller, not fetched by the SDK. Use temperatures in the device's configured display unit. Icons use 01,02,03,04,09,10,11,13,50 with d or n suffixes.
+
+| Command | Arguments / purpose |
+| --- | --- |
+| weather-now | signed temperature (-128..127), icon |
+| weather-forecast | ISO timestamp, JSON array of 1..255 temperature/icon pairs |
+| weather-display-get / weather-display-set | query / five raw flags, interval |
+| temperature-unit-get / temperature-unit | query / raw flag |
+| notify | raw type, UTF-8 text (up to 128 bytes) |
+| notification-preview | icon index |
+| notification-reset | reset configuration |
+
+## Games and utilities
+
+| Command | Arguments |
+| --- | --- |
+| tool-get | stopwatch, scoreboard, noise or countdown |
+| stopwatch | stop / start / reset |
+| scoreboard | enabled, red (0..999), blue (0..999) |
+| noise | on / off |
+| countdown | enabled, minutes (0..59), seconds (0..59) |
+| game-start / game-stop | index (1..15) / none |
+| key-down / key-up | left / right / up / down / switch |
+
+Always release game keys after pressing them. Use offline previews first for unfamiliar commands.

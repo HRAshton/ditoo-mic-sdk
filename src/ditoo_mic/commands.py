@@ -1,4 +1,4 @@
-"""Request builders derived from Android v3.8.50 build 650."""
+"""Core device request builders and karaoke configuration."""
 from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum

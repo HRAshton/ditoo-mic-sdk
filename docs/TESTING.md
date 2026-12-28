@@ -1,24 +1,23 @@
-# Testing and hardware verification
+# Testing
 
-## Offline
-
-Install with pip install -e ".[all,mcp]". Run:
+## Automated tests
 
 ```sh
+python -m pip install -e ".[all,mcp]"
 python -m unittest discover -s tests -v
 ditoo test
-ditoo --dry-run solid ff0000
-ditoo --dry-run countdown 1 5 30
 ```
 
-Unit tests cover framing, validation and pixel encoding. Integration tests exercise CLI, registry, mocked persistent sessions, failed writes, radio process arguments, actual loopback daemon authentication and shutdown, and multi-frame SD listing. GitHub Actions runs on pull requests only (Windows, Linux,
-macOS across Python 3.11–3.13). CI does not validate Bluetooth hardware.
+| Location | Coverage |
+| --- | --- |
+| tests/unit/ | Command specs, validation, pixel and binary formats |
+| tests/integration/ | CLI, mocked transport, session synchronization, multi-response queries, local IPC, registry and host audio |
 
-## Physical device / E2E
+GitHub Actions runs on pull requests only, with cancellation of superseded runs. The matrix covers Linux, Windows and macOS, Python 3.11–3.13. Tests do not require physical Bluetooth hardware.
 
-Use your own paired speaker, close the phone app and select the correct
-device with -s or register its port using connect. Confirm model/firmware/OS,
-and note the port or RFCOMM channel without publishing private identifiers.
+## Hardware verification
+
+Pair the speaker, close competing device-control applications and identify the correct target. Record the OS, model and firmware version if available.
 
 ```sh
 ditoo devices -l
@@ -27,47 +26,32 @@ ditoo test --hardware > hardware-report.json
 ditoo test --hardware --interactive --feature display
 ```
 
-The hardware suite performs read-only display, volume, playback, mic, karaoke,
-alarm, sleep and power queries by default. Interactive brightness tests
-verify readback and restore the original value; display tests require an
-initial clock view and explicit consent before replacing the display.
-Restore operations can fail on disconnect; inspect results. Recording and
-streaming are always skipped. Failures are reported rather than treated
-as proof that a feature is unsupported.
+Hardware checks are opt-in and read-only by default. The interactive suite requests consent before display and brightness changes. Brightness is restored and verified where possible; image/animation checks require an initial clock view and return to clock. Inspect restoration results after disconnects. Recording and streaming are excluded from automation.
 
-Manual checks (use dry-run first, restore prior settings where possible):
+## Manual checks
 
-| Feature | Procedure | Verify |
-| --- | --- | --- |
-| Connection | connect; devices; display-status; disconnect; display-status | auto reconnect and valid status |
-| Display | solid ff0000; image sprite.png; animation demo.gif; clock | visual color, image, loop and clock |
-| Audio | volume-get; volume-set 20; track next | audible change and readback; restore original volume |
-| Karaoke | karaoke-get; karaoke-set with all prior flags and changed mode | audible effect; restore config |
-| Tools | stopwatch start/stop; countdown 1 0 10; scoreboard 1 2 3; noise on/off | display and timing; exit to clock |
-| Games | game-start 1; key-down left; key-up left; game-stop | game selection and movement |
-| SD | sd-count; sd-info; sd-list; sd-track ID | known card/track; restore audio source |
-| Sleep | sleep-mode; sleep-color; sleep-light | known prior settings and visible change |
-| Weather | weather-now 20 01d | icon/temperature match configured units |
-| Radio | choose Bluetooth audio output; radio play URL; radio stop | actual station audio; stop |
-| Recording | only with explicit consent, microSD and no private audio; record start/stop/play/stop-playback | recording and playback; do not publish audio |
+Use dry-run first. Read and retain original settings before mutation.
 
-Do not use the automated suite for recording, firmware updates, factory resets,
-or persistent slot uploads. Export JSON output, record observations separately
-and report firmware-specific discrepancies. A successful packet transmission
-without readback is not proof the device applied it.
+| Area | Verification |
+| --- | --- |
+| Connection | Connect, display-status, disconnect, display-status; verify reconnection |
+| Display | Solid color, image, animated GIF and clock; visually confirm |
+| Clock/lighting | Read display-settings; change selected fields and restore |
+| Audio | Volume readback, playback and track controls; restore volume/source |
+| Karaoke | Query settings, change a voice mode, listen and restore |
+| SD | List a known card, verify titles/IDs and play a known track |
+| Tools/games | Check stopwatch, countdown, scores, noise and press/release keys |
+| Alarms/power/sleep | Read configuration and use an expendable schedule; restore |
+| Celebrations/planner | Verify schedule behavior with an expendable entry |
+| Weather | Verify supplied temperatures, icons and unit configuration |
+| Notifications/LED | Verify text, icon, glyphs and scroll speed |
+| Host radio | Select speaker output, play a real stream, stop |
+| Stored assets | Use expendable slots, inspect after power cycle and capture resend behavior |
 
-## Remaining verification limits
+Experimental asset/font uploads require explicit opt-in. They may overwrite data and cannot be verified by a successful send alone. Do not include them in unattended hardware tests.
 
-Persistent 8C animation transfer and planner writes are experimental and require hardware verification; native macOS transport is not implemented. Alarm setters, SD listing and explicit notifications are APK-derived and require hardware verification. Do not
-guess these payloads based on shared opcode names. Internet radio is host audio,
-not native FM. Windows generic COM devices require one-time registration.
+Recording or custom alarm voice capture must be explicitly authorized and performed without private audio. Never automate firmware upgrades or factory resets.
 
-For v0.5, compare display-settings and power-schedule-get against the official app. Test persistent transfers only on an expendable slot and verify persistence by power cycling; record ACK/resend behavior. See ASSETS.md. No physical verification is claimed.
+## Reporting results
 
-Do not automate alarm-voice recording. Check celebration-list against the app, then configure an expendable annual date slot and restore the original. Verify forecast and LED scrolling with caller-provided inputs.
-
-LED font upload: supply original 16x16 glyph data as 32-byte hex strings in a JSON object keyed by decimal UTF-16 units. Preview with `ditoo --dry-run led-font-text A --glyphs glyphs.json`; live use requires `--experimental`. Compare scrolling output and speed with the app. No proprietary font resources are bundled.
-
-## Test layout
-
-`tests/unit/` contains validation/encoding and registry checks; `tests/integration/` contains CLI, mocked device/session, multi-response and real local IPC tests. Both are discovered by `python -m unittest discover -s tests -v`. Physical-device checks remain opt-in via `ditoo test --hardware`.
+Record model, firmware, OS, transport, command, packet and response where available, expected behavior and actual observation. Redact device identifiers and private audio. A timeout is not proof that a feature is unsupported, and a successful write is not proof of persistence.

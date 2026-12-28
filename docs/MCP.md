@@ -1,13 +1,16 @@
-# Optional local MCP server
+# MCP adapter
 
-Most local agents can use the JSON CLI directly. This adapter is for
-MCP clients needing native typed tool discovery. It shares the same SDK
-and does not open a network listener.
+The optional stdio adapter exposes selected SDK operations to MCP clients. It uses the same local daemon as the CLI.
 
-Install: pip install -e ".[mcp,serial]"
+## Install
 
-Example stdio client configuration (Windows, substitute absolute executable
-path and actual outgoing COM port; configuration format varies by client):
+```sh
+python -m pip install ".[mcp,serial]"
+```
+
+## Configure
+
+Example configuration for a Windows SPP device (substitute the installed executable path and actual port):
 
 ```json
 {
@@ -23,15 +26,19 @@ path and actual outgoing COM port; configuration format varies by client):
 }
 ```
 
-Linux: use DITOO_ADDRESS and optionally DITOO_CHANNEL instead of DITOO_PORT.
-DITOO_MODEL defaults to DitooMic; timeout defaults to 5 seconds.
+On Linux set DITOO_ADDRESS instead of DITOO_PORT and optionally DITOO_CHANNEL. DITOO_MODEL overrides device model detection; DITOO_TIMEOUT defaults to 5 seconds. Set exactly one of the address and port variables.
 
-Tools: capabilities, display_status, mic_status, set_brightness, show_color,
-clock. Mutations default to dry_run=true. Live writes additionally require
-DITOO_MCP_ALLOW_WRITE=1, then dry_run=false. A send is not confirmation.
-MCP uses the same local daemon and persistent device connection as the CLI.
-Calls are serialized by the daemon. Do not compete with the official phone app.
+## Tools
 
-No recording, arbitrary packets, filesystem access, cloud access or
-streaming tools are exposed. No persistent daemon is required. Integration
-with MCP clients and real hardware is not yet verified.
+| Tool | Purpose |
+| --- | --- |
+| capabilities | Exposed tools and device command schemas |
+| display_status | Display mode and brightness |
+| mic_status | Raw microphone response; no recording |
+| set_brightness | Brightness 0..100 |
+| show_color | Solid RGB display |
+| clock | Return to clock view |
+
+Write tools default to dry_run=true. Live writes additionally require DITOO_MCP_ALLOW_WRITE=1 and dry_run=false. Sent requests are not firmware-confirmed.
+
+The adapter does not expose recording, arbitrary packets, filesystem reads, remote network listeners or streaming. Close competing device-control applications before connecting. Physical-device and MCP client interoperability verification is pending.

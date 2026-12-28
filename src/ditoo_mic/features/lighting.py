@@ -41,5 +41,5 @@ COMMANDS = {
                             lambda v: one(("left","right","middle").index(v))),
     "led-text": Feature("Send LED text (device font support required)", 0x86,
                         (Argument("text",str),), led_text_payload),
-    "led-speed": Feature("Set LED scrolling speed (raw APK byte)", 0x86, (number("speed",1,255),), lambda i: bytes([0,i])),
+    "led-speed": Feature("Set LED scrolling speed (raw device byte)", 0x86, (number("speed",1,255),), lambda i: bytes([0,i])),
 }
