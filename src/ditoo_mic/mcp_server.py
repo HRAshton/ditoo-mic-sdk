@@ -4,7 +4,7 @@ No arbitrary packets, recording, streaming, file reads or network listener.
 Explicit environment configuration is required for live operations.
 """
 import os
-from .server import RemoteClient
+from .daemon.client import RemoteClient
 from .commands import Command, level
 from .protocol import Frame
 from .features import FEATURES

@@ -29,3 +29,30 @@ COMMANDS = {
                                 number("day",1,31),number("hour",0,23),number("minute",0,59),
                                 binary("gif"),Argument("title",str)),celebration_payload),
 }
+
+from time import monotonic
+
+def list_celebrations(self):
+    """Read all ten 53 records; the APK completes on record index 9."""
+    self._synchronize()
+    self.pending.clear()
+    self.send(Frame(0x53))
+    records={}
+    deadline=monotonic()+self.timeout
+    while monotonic()<deadline:
+        if not self.pending:
+            chunk=self.transport.recv(4096)
+            if not chunk:
+                raise OSError("device disconnected during celebration query")
+            self.pending.extend(self.reader.feed(chunk))
+        while self.pending:
+            reply=self.pending.popleft()
+            if reply.opcode!=4 or len(reply.payload)<2 or reply.payload[0]!=0x53:
+                continue
+            if reply.payload[1]!=0x55:
+                raise ProtocolError("celebration query rejected")
+            record=decode_celebration(reply.payload[2:])
+            records[record["index"]]=record
+            if len(records)==10:
+                return [records[i] for i in range(10)]
+    raise TimeoutError("incomplete celebration query")
