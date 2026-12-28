@@ -130,3 +130,12 @@ class Client:
 
     def get_sleep_mode(self):
         return self.request(Frame(0x79, bytes([255])))
+
+    def feature(self, name: str, *values) -> bytes | None:
+        """Execute a validated registry feature; writes are not ACK-confirmed."""
+        from .features import build_feature
+        frame, query = build_feature(name, *values)
+        if query:
+            return self.request(frame)
+        self.send(frame)
+        return None

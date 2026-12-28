@@ -4,6 +4,8 @@ import json
 import os
 import sys
 from pathlib import Path
+from .features import FEATURES, build_feature
+from .discovery import paired_devices, spp_channels
 from datetime import datetime
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode, clock, extended, level, record
@@ -12,6 +14,8 @@ from .transport import RFCOMMTransport, SerialTransport, serial_ports
 from .display import load_image, image_packet, animation_packets, design_mode, clock_mode, slot_upload_packets, PixelFrame
 
 COMMANDS = {
+    "discover": {"description": "List paired Linux Bluetooth devices", "effect": "offline"},
+    "sdp": {"description": "Resolve Linux SPP channels by address", "effect": "read"},
     "ports": {"description": "List OS serial ports", "effect": "offline"},
     "image": {"description": "Show a 16x16 image file", "effect": "write"},
     "animation": {"description": "Play a GIF or other multi-frame image", "effect": "write"},
@@ -39,6 +43,9 @@ COMMANDS = {
 }
 
 
+COMMANDS.update({name: spec.schema() for name, spec in FEATURES.items()})
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError(message)
@@ -55,7 +62,12 @@ def parser():
     sub = p.add_subparsers(dest="command", required=True)
     for name, metadata in COMMANDS.items():
         s = sub.add_parser(name, help=metadata["description"])
-        if name in ("image", "animation"):
+        if name in FEATURES:
+            for arg in FEATURES[name].args:
+                s.add_argument(arg.name, type=arg.kind, choices=arg.choices or None)
+        elif name == "sdp":
+            s.add_argument("device_address")
+        elif name in ("image", "animation"):
             s.add_argument("path")
             s.add_argument("--resize", action="store_true")
         elif name == "solid":
@@ -80,6 +92,8 @@ def parser():
 
 def build(a):
     name = a.command
+    if name in FEATURES:
+        return build_feature(name, *(getattr(a, arg.name) for arg in FEATURES[name].args))
     queries = {"alarm-get": Frame(0x42), "power-off-get": Frame(0xAC),
                "sleep-get": Frame(0x79, bytes([255])), "mic-status": extended(0x20), "karaoke-get": extended(0x1E),
                "volume-get": Frame(Command.GET_VOLUME),
@@ -124,6 +138,14 @@ def main(argv=None):
         if a.command == "capabilities":
             emit({"ok": True, "schema_version": 1, "hardware_verified": False, "commands": COMMANDS})
             return 0
+        if a.command == "discover":
+            emit({"ok": True, "devices": paired_devices()})
+            return 0
+        if a.command == "sdp":
+            if a.dry_run:
+                raise ValueError("SDP queries the OS/device; dry-run unavailable")
+            emit({"ok": True, "channels": spp_channels(a.device_address)})
+            return 0
         if a.command == "ports":
             emit({"ok": True, "ports": serial_ports()})
             return 0
@@ -159,6 +181,10 @@ def main(argv=None):
             if query:
                 data = client.request(frame)
                 out.update(status="response", response_hex=data.hex(" "))
+                if a.command == "display-status" and len(data) >= 7:
+                    out["data"] = {"mode": data[0], "brightness": data[6]}
+                elif a.command == "volume-get" and data:
+                    out["data"] = {"volume": data[0]}
             else:
                 client.send(frame)
                 out.update(status="sent", acknowledged=False)

@@ -134,3 +134,59 @@ For agent integration, use subprocess argv, capabilities, dry-run, explicit
 device selection and JSON. Obtain consent before recording or enabling streaming.
 Never treat a transport write as a confirmed device action. The CLI does not
 require MCP. 
+
+
+## Additional device commands (v0.3)
+
+```sh
+ditoo --dry-run countdown 1 5 0
+ditoo stopwatch start
+ditoo stopwatch stop
+ditoo scoreboard 1 3 2
+ditoo noise on
+ditoo game-start 6
+ditoo key-down left
+ditoo key-up left
+ditoo game-stop
+ditoo audio-source sd
+ditoo sd-count
+ditoo sd-track 0
+ditoo weather-now -5 13d
+ditoo sleep-color 255 50 0
+```
+
+These are APK-derived builders; hardware behavior and raw query schemas remain
+unverified. See [CLI](docs/CLI.md) and [protocol](docs/PROTOCOL.md) for exact
+arguments. Weather data must be supplied by the caller; no cloud calls.
+
+Linux pairing and channel discovery:
+
+```sh
+ditoo discover
+ditoo sdp AA:BB:CC:DD:EE:FF
+ditoo --address AA:BB:CC:DD:EE:FF --channel 1 display-status
+```
+
+Use the actual returned channel. BlueZ's bluetoothctl and sdptool must be
+installed. On Windows, use the existing COM-port backend and ditoo ports.
+
+Library extensions: `device.feature("scoreboard", 1, 3, 2)` or
+`build_feature("countdown", 1, 5, 0)` for offline frame construction.
+The registry supplies validation and JSON input schemas.
+
+## Optional integrations
+
+The CLI remains sufficient for scripts and coding agents. An optional,
+local stdio MCP adapter exposes a small allowlist with writes disabled by
+default. Install `pip install -e ".[mcp,serial]"`; see [MCP](docs/MCP.md).
+No MCP dependency is required for the library or CLI.
+
+To install the CLI in an isolated environment: `pipx install ".[all]"`.
+To build a standalone executable on your target OS:
+`pip install -e ".[all,build]"`, then `python scripts/build_cli.py`.
+Output: dist/ditoo (or dist/ditoo.exe on Windows). Build and test on each
+target OS; prebuilt binaries are not published.
+
+Native macOS transport, live persistent slot transfers, alarm setters, full SD
+listing, planner and notification transfer remain unsupported. The SDK does
+not claim hardware support for undocumented commands.
