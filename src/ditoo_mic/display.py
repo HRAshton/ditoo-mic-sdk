@@ -80,7 +80,7 @@ def slot_upload_packets(encoded: bytes, slot: int):
             + [Frame(0x8C, bytes([2]))])
 
 
-def load_image(path, *, resize=False):
+def load_image(path, *, resize=False, max_frames=255):
     """Load PNG, GIF, WebP etc. Optional Pillow; alpha over black."""
     try:
         from PIL import Image, ImageSequence
@@ -89,8 +89,8 @@ def load_image(path, *, resize=False):
     frames = []
     with Image.open(path) as image:
         for item in ImageSequence.Iterator(image):
-            if len(frames) >= 255:
-                raise ValueError("more than 255 frames")
+            if len(frames) >= max_frames:
+                raise ValueError(f"more than {max_frames} frames")
             duration = max(1, int(item.info.get("duration") or 100))
             rgba = item.convert("RGBA")
             if rgba.size != (16, 16):
@@ -103,3 +103,18 @@ def load_image(path, *, resize=False):
     if not frames:
         raise ValueError("no image frames")
     return frames
+
+
+MAX_SLOT_BYTES = 512_000
+
+
+def encode_slot_animation(frames):
+    """Candidate native pixel blob; persistent format equivalence unverified."""
+    data = bytearray()
+    for frame in frames:
+        data.extend(encode_pixels(frame))
+        if len(data) > MAX_SLOT_BYTES:
+            raise ValueError("slot animation exceeds SDK 512,000-byte limit")
+    if not data:
+        raise ValueError("at least one frame required")
+    return bytes(data)

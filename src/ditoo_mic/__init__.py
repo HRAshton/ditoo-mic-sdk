@@ -20,3 +20,9 @@ __all__ += ["RemoteClient"]
 from .alarms import Alarm, decode_alarms
 
 __all__ += ["Alarm", "decode_alarms"]
+
+from .settings import display_settings, decode_power
+from .display import encode_slot_animation
+from .assets import planner_asset, indexed_asset, boot_asset
+
+__all__ += ["display_settings", "decode_power", "encode_slot_animation", "planner_asset", "indexed_asset", "boot_asset"]

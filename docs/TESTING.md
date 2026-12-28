@@ -61,3 +61,5 @@ without readback is not proof the device applied it.
 Persistent 8C animation transfer, planner writes and native macOS transport are not implemented. Alarm setters, SD listing and explicit notifications are APK-derived and require hardware verification. Do not
 guess these payloads based on shared opcode names. Internet radio is host audio,
 not native FM. Windows generic COM devices require one-time registration.
+
+For v0.5, compare display-settings and power-schedule-get against the official app. Test persistent transfers only on an expendable slot and verify persistence by power cycling; record ACK/resend behavior. See ASSETS.md. No physical verification is claimed.

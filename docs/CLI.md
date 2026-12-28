@@ -1,4 +1,4 @@
-# CLI contract (v0.4)
+# CLI contract (v0.5)
 
 Usage: `ditoo [global options] COMMAND [arguments]`. Place global options before the command.
 
@@ -149,10 +149,14 @@ Additional structured operations:
 | alarm-set | index 0..9, enabled 0/1, hour, minute, week_mask, raw mode, raw trigger, frequency_tenths, volume |
 | sd-list | --start 0..65535, --limit 1..128 (default 100) |
 | notify | raw type code 0..255, text (max 128 UTF-8 bytes) |
-| planner-get | raw slot index |
+| planner-get | none; reads enabled state |
 | firmware-get | none; raw reply |
 
 Alarm-set overwrites all fields of the selected slot. Preserve fields you
 do not intend to change. SD-list returns count, tracks [{id,title}] and
 next_start (null for last page); incomplete pages return protocol errors.
 The dry-run shows the preliminary count request without reading hardware.
+
+## Device configuration and native assets
+
+See [SETTINGS.md](SETTINGS.md) and [ASSETS.md](ASSETS.md). The command registry supplies exact positional schemas; use capabilities and command --help. Planner-get no longer accepts a slot index: 57 00 queries the planner enabled state, 57 01 stops it. Experimental uploads require --experimental for live sends.

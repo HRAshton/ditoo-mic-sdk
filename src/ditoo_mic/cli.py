@@ -14,6 +14,9 @@ from .discovery import paired_devices, spp_channels
 from datetime import datetime
 from dataclasses import asdict
 from .alarms import decode_alarms
+from .settings import display_settings, decode_power
+from .assets import planner_asset, indexed_asset, boot_asset
+from .display import encode_slot_animation, MAX_SLOT_BYTES
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode, clock, extended, level, record
 from .protocol import Frame, ProtocolError
@@ -38,6 +41,11 @@ MANAGEMENT = {
     "radio": "Optional host-side internet radio via mpv",
 }
 COMMANDS = {
+    "display-settings": {"description":"Read full display configuration","effect":"read"},
+    "animation-save": {"description":"Experimental persistent animation transfer","effect":"write"},
+    "asset-set": {"description":"Experimental indexed device asset upload","effect":"write"},
+    "planner-set": {"description":"Experimental planner record with asset","effect":"write"},
+    "boot-asset": {"description":"Experimental startup/shutdown asset","effect":"write"},
     "sd-list": {"description": "Read a paginated SD track list", "effect": "read"},
     "discover": {"description": "List paired Linux Bluetooth devices", "effect": "offline"},
     "sdp": {"description": "Resolve Linux SPP channels by address", "effect": "read"},
@@ -110,6 +118,22 @@ def parser():
         elif name in FEATURES:
             for arg in FEATURES[name].args:
                 s.add_argument(arg.name, type=arg.kind, choices=arg.choices or None)
+        elif name in ("animation-save","asset-set","planner-set","boot-asset"):
+            s.add_argument("path")
+            s.add_argument("--encoded",action="store_true",help="already native-encoded bytes")
+            s.add_argument("--resize",action="store_true")
+            s.add_argument("--experimental",action="store_true",help="explicit unverified live transfer opt-in")
+            if name == "animation-save":
+                s.add_argument("--slot",type=int,required=True)
+            elif name == "asset-set":
+                s.add_argument("--kind",choices=["alarm","notification","celebration","visualizer"],required=True)
+                s.add_argument("--index",type=int,required=True)
+            elif name == "boot-asset":
+                s.add_argument("--enabled",type=int,choices=[0,1],required=True)
+            else:
+                for key in ("count","index","start-hour","start-minute","end-hour","end-minute","play-mode","week-mask"):
+                    s.add_argument("--"+key,type=int,required=True)
+                s.add_argument("--voice",type=int,choices=[0,1],required=True)
         elif name == "sd-list":
             s.add_argument("--start", type=int, default=0)
             s.add_argument("--limit", type=int, default=100)
@@ -142,7 +166,7 @@ def build(a):
     name = a.command
     if name in FEATURES:
         return build_feature(name, *(getattr(a, arg.name) for arg in FEATURES[name].args))
-    queries = {"alarm-get": Frame(0x42), "power-off-get": Frame(0xAC),
+    queries = {"display-settings": Frame(Command.GET_DISPLAY_MODE), "alarm-get": Frame(0x42), "power-off-get": Frame(0xAC),
                "sleep-get": Frame(0x79, bytes([255])), "mic-status": extended(0x20), "karaoke-get": extended(0x1E),
                "volume-get": Frame(Command.GET_VOLUME),
                "display-status": Frame(Command.GET_DISPLAY_MODE),
@@ -285,6 +309,37 @@ def main(argv=None):
                 data = client.list_sd(a.start, a.limit)
             emit({"ok": True, **data})
             return 0
+        if a.command in ("animation-save","asset-set","planner-set","boot-asset"):
+            if not a.dry_run and not a.experimental:
+                raise ValueError("live native asset transfers require --experimental")
+            path=Path(a.path)
+            if a.encoded:
+                if not 1 <= path.stat().st_size <= MAX_SLOT_BYTES:
+                    raise ValueError("encoded asset outside SDK size limit")
+                encoded=path.read_bytes()
+            else:
+                encoded=encode_slot_animation(load_image(path,resize=a.resize,max_frames=10000))
+            if a.command == "animation-save":
+                if not 0 <= a.slot <= 254:
+                    raise ValueError("slot index must fit 0..254")
+                packets=slot_upload_packets(encoded,a.slot)
+            elif a.command == "asset-set":
+                packets=indexed_asset(a.kind,a.index,encoded)
+            elif a.command == "boot-asset":
+                packets=boot_asset(bool(a.enabled),encoded)
+            else:
+                packets=planner_asset(encoded,count=a.count,index=a.index,start_hour=a.start_hour,
+                         start_minute=a.start_minute,end_hour=a.end_hour,end_minute=a.end_minute,
+                         voice=bool(a.voice),play_mode=a.play_mode,week_mask=a.week_mask)
+            if a.dry_run:
+                emit({"ok":True,"status":"dry-run","experimental":True,"encoded_bytes":len(encoded),
+                      "packets_hex":[p.encode().hex(" ") for p in packets]})
+                return 0
+            with session(a) as client:
+                result=(client.save_encoded_animation(encoded,a.slot,allow_experimental=True)
+                        if a.command=="animation-save" else client.send_assets(packets,allow_experimental=True))
+            emit({"ok":True,**result,"experimental":True})
+            return 0
         if a.command == "slot-preview":
             path = Path(a.path)
             if path.stat().st_size > 256 * 65536:
@@ -319,6 +374,18 @@ def main(argv=None):
                 out.update(status="response", response_hex=data.hex(" "))
                 if a.command == "display-status" and len(data) >= 7:
                     out["data"] = {"mode": data[0], "brightness": data[6]}
+                elif a.command == "display-settings":
+                    out["data"] = display_settings(data)
+                elif a.command == "power-schedule-get":
+                    out["data"] = decode_power(data)
+                elif a.command == "planner-get" and data:
+                    out["data"] = {"enabled":bool(data[0])}
+                elif a.command == "slot-current" and data:
+                    out["data"] = {"slot":data[0]}
+                elif a.command == "slot-duration-get" and len(data)>=2:
+                    out["data"] = {"duration":int.from_bytes(data[:2],"little")}
+                elif a.command == "sd-status" and data:
+                    out["data"] = {"present":data[0]==1}
                 elif a.command == "volume-get" and data:
                     out["data"] = {"volume": data[0]}
                 elif a.command == "alarm-get" and len(data) == 100:

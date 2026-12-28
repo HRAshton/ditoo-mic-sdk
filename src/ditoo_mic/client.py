@@ -192,3 +192,33 @@ class Client:
                 except UnicodeDecodeError as exc:
                     raise ProtocolError("invalid SD track title") from exc
         raise TimeoutError("SD list completion marker not received")
+
+
+    def get_display_settings(self):
+        from .settings import display_settings
+        return display_settings(self.request(Frame(Command.GET_DISPLAY_MODE)))
+
+    def get_power_schedules(self):
+        from .settings import decode_power
+        return decode_power(self.request(Frame(0x1F,bytes([0]))))
+
+    def save_encoded_animation(self,encoded,slot,*,allow_experimental=False):
+        from .slots import upload_slot
+        return upload_slot(self,encoded,slot,allow_experimental=allow_experimental)
+
+    def save_animation(self,frames,slot,*,allow_experimental=False):
+        from .display import encode_slot_animation
+        return self.save_encoded_animation(encode_slot_animation(frames),slot,
+                                           allow_experimental=allow_experimental)
+
+    def send_assets(self,frames,*,allow_experimental=False):
+        """Send one complete experimental asset sequence."""
+        if allow_experimental is not True:
+            raise ValueError("asset writes require allow_experimental=True")
+        frames=list(frames)
+        if not frames or len(frames)>256 or any(f.opcode not in (0x51,0x52,0x55,0x56,0x3C,0xB7) for f in frames):
+            raise ValueError("unsupported asset sequence")
+        for frame in frames:
+            self.send(frame)
+            sleep(.03)
+        return {"status":"sent","acknowledged":False}

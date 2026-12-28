@@ -84,7 +84,7 @@ independently; it has not reproduced those tests on its own hardware.
 The uploaded APK also shows the 44 header in CmdManager.A0. Its pixel codec
 delegates to native NDKMain.pixelEncode via p057f4/h.java.
 
-## NewAniSendMode2020 (persistent custom slot, offline only)
+## NewAniSendMode2020 (experimental persistent custom slot)
 
 DeviceFunction.java enables it for both DitooMic variants. The opcode is 8C,
 not 49. CmdManager.P2 and L0, LightMakeNewModel.y/v/t and p057f4/h.java f()
@@ -97,8 +97,7 @@ show this envelope:
 
 slot-preview builds these packets for a caller-supplied already encoded blob.
 It cannot establish that transient 49 inner frames equal the vendor native codec
-output, and does not send them. Live slot writes require tested ACK/retransmission
-and completion behavior.
+output, and does not send them. See ASSETS.md for experimental live transfer and unresolved completion semantics.
 
 ## Additional shared read commands
 
@@ -165,6 +164,4 @@ Notifications: CmdManager.W and DivoomNotificationListenerService build
 opcode 50 with type byte, UTF-8 length byte and text. H.z only logs bytes.
 The app truncates to 128 bytes; SDK instead rejects oversize input to
 avoid splitting a character. Type/icon ID semantics remain raw; no
-automatic notification listener. Planner query 57 + slot byte uses
-CmdManager.W0. Planner writes rely on native pixel encoding and remain
-unsupported. Firmware query 97 00 uses CmdManager.B; reply untyped.
+automatic notification listener. Planner 57 00 queries enabled state; 57 01 disables it (CmdManager.W0, PlannerMainFragment). Earlier slot-query interpretation was incorrect. Firmware query 97 00 uses CmdManager.B; reply untyped.
