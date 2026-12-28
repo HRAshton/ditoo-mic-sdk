@@ -188,7 +188,7 @@ def main():
               "results": results}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    return 1 if any(r["status"] in ("error", "mismatch") for r in results) else 0
+    return 1 if any(r["status"] in ("error", "mismatch", "empty-response") for r in results) else 0
 
 
 if __name__ == "__main__":

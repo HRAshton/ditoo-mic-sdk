@@ -121,10 +121,16 @@ def main():
                          ("clock and lighting", clock_and_light)):
             check(name, fn)
     finally:
-        with connect() as d:
-            d.feature("slot-select", args.restore_slot)
-            sleep(.5)
-            record("slot selection", "match" if d.execute("slot-current")["slot"] == args.restore_slot else "mismatch")
+        try:
+            with connect() as d:
+                d.feature("slot-select", args.restore_slot)
+                sleep(.5)
+                record("slot selection", "match" if d.execute("slot-current")["slot"] == args.restore_slot else "mismatch")
+        except Exception as exc:
+            # Restoration is best effort. Preserve earlier results even if the
+            # connection, selection, or readback fails unexpectedly.
+            results.append({"name": "slot selection:restore", "status": "error",
+                            "error": f"{type(exc).__name__}: {exc}"})
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(json.dumps(results, indent=2))
