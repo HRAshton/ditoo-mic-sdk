@@ -3,13 +3,24 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 from datetime import datetime
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode, clock, extended, level, record
 from .protocol import Frame, ProtocolError
-from .transport import RFCOMMTransport
+from .transport import RFCOMMTransport, SerialTransport, serial_ports
+from .display import load_image, image_packet, animation_packets, design_mode, clock_mode, slot_upload_packets, PixelFrame
 
 COMMANDS = {
+    "ports": {"description": "List OS serial ports", "effect": "offline"},
+    "image": {"description": "Show a 16x16 image file", "effect": "write"},
+    "animation": {"description": "Play a GIF or other multi-frame image", "effect": "write"},
+    "solid": {"description": "Show a solid RGB color", "effect": "write"},
+    "clock": {"description": "Return to clock channel", "effect": "write"},
+    "slot-preview": {"description": "Preview APK 0x8C envelope for vendor-encoded blob", "effect": "offline"},
+    "alarm-get": {"description": "Read alarm data (raw)", "effect": "read"},
+    "power-off-get": {"description": "Read auto-power-off data (raw)", "effect": "read"},
+    "sleep-get": {"description": "Read sleep control mode (raw)", "effect": "read"},
     "capabilities": {"description": "List implemented CLI commands", "effect": "offline"},
     "mic-status": {"description": "Query wireless mic status (raw bytes)", "effect": "read"},
     "karaoke-get": {"description": "Query voice configuration (raw bytes)", "effect": "read"},
@@ -36,6 +47,7 @@ class Parser(argparse.ArgumentParser):
 def parser():
     p = Parser(prog="ditoo")
     p.add_argument("--address", default=os.getenv("DITOO_ADDRESS"))
+    p.add_argument("--port", default=os.getenv("DITOO_PORT"), help="outgoing SPP serial port, e.g. COM5")
     p.add_argument("--channel", type=int, default=1)
     p.add_argument("--timeout", type=float, default=5)
     p.add_argument("--model", choices=["DitooMic", "DitooMic5"], default="DitooMic")
@@ -43,7 +55,15 @@ def parser():
     sub = p.add_subparsers(dest="command", required=True)
     for name, metadata in COMMANDS.items():
         s = sub.add_parser(name, help=metadata["description"])
-        if name == "karaoke-set":
+        if name in ("image", "animation"):
+            s.add_argument("path")
+            s.add_argument("--resize", action="store_true")
+        elif name == "solid":
+            s.add_argument("rgb", help="six hex digits, RRGGBB")
+        elif name == "slot-preview":
+            s.add_argument("path", help="already vendor-encoded animation blob")
+            s.add_argument("--slot", type=int, required=True)
+        elif name == "karaoke-set":
             for flag in ("streaming", "original", "lower-background"):
                 s.add_argument("--" + flag, type=int, choices=[0, 1], required=True)
             s.add_argument("--mode", type=int, choices=range(9), required=True)
@@ -60,12 +80,15 @@ def parser():
 
 def build(a):
     name = a.command
-    queries = {"mic-status": extended(0x20), "karaoke-get": extended(0x1E),
+    queries = {"alarm-get": Frame(0x42), "power-off-get": Frame(0xAC),
+               "sleep-get": Frame(0x79, bytes([255])), "mic-status": extended(0x20), "karaoke-get": extended(0x1E),
                "volume-get": Frame(Command.GET_VOLUME),
                "display-status": Frame(Command.GET_DISPLAY_MODE),
                "playback-get": Frame(Command.GET_PLAYBACK)}
     if name in queries:
         return queries[name], True
+    if name == "clock":
+        return clock_mode(), False
     if name == "karaoke-set":
         return KaraokeConfig(bool(a.streaming), bool(a.original),
                              bool(a.lower_background), VoiceMode(a.mode)).frame(a.model), False
@@ -85,20 +108,54 @@ def emit(value):
     print(json.dumps(value, sort_keys=True))
 
 
+def make_transport(a):
+    if a.port and a.address:
+        raise ValueError("choose either --port or --address, not both")
+    if a.port:
+        return SerialTransport(a.port, a.timeout)
+    if a.address:
+        return RFCOMMTransport(a.address, a.channel, a.timeout)
+    raise ValueError("--port, --address, DITOO_PORT or DITOO_ADDRESS required")
+
+
 def main(argv=None):
     try:
         a = parser().parse_args(argv)
         if a.command == "capabilities":
             emit({"ok": True, "schema_version": 1, "hardware_verified": False, "commands": COMMANDS})
             return 0
+        if a.command == "ports":
+            emit({"ok": True, "ports": serial_ports()})
+            return 0
+        if a.command == "slot-preview":
+            path = Path(a.path)
+            if path.stat().st_size > 256 * 65536:
+                raise ValueError("encoded blob too large")
+            packets = slot_upload_packets(path.read_bytes(), a.slot)
+            emit({"ok": True, "status": "dry-run", "packet_hex": [p.encode().hex(" ") for p in packets]})
+            return 0
+        if a.command in ("image", "animation", "solid"):
+            if a.command == "solid":
+                rgb = tuple(bytes.fromhex(a.rgb))
+                packets = [image_packet(PixelFrame.solid(rgb))]
+            else:
+                frames = load_image(a.path, resize=a.resize)
+                packets = [image_packet(frames[0])] if a.command == "image" else animation_packets(frames)
+            out = {"ok": True, "command": a.command,
+                   "packets_hex": [p.encode().hex(" ") for p in [design_mode(), *packets]]}
+            if a.dry_run:
+                emit({**out, "status": "dry-run"})
+                return 0
+            with Client(make_transport(a), model=a.model, timeout=a.timeout) as client:
+                client.show_packets(packets)
+            emit({**out, "status": "sent", "acknowledged": False})
+            return 0
         frame, query = build(a)
         out = {"ok": True, "command": a.command, "packet_hex": frame.encode().hex(" ")}
         if a.dry_run:
             emit({**out, "status": "dry-run"})
             return 0
-        if not a.address:
-            raise ValueError("--address or DITOO_ADDRESS required unless --dry-run")
-        with Client(RFCOMMTransport(a.address, a.channel, a.timeout), model=a.model, timeout=a.timeout) as client:
+        with Client(make_transport(a), model=a.model, timeout=a.timeout) as client:
             if query:
                 data = client.request(frame)
                 out.update(status="response", response_hex=data.hex(" "))

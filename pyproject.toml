@@ -4,12 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ditoo-mic-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unofficial Divoom DitooMic Bluetooth SDK and CLI"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}
 dependencies = []
+
+[project.optional-dependencies]
+serial = ["pyserial>=3.5"]
+images = ["Pillow>=10"]
+all = ["pyserial>=3.5", "Pillow>=10"]
 
 [project.scripts]
 ditoo = "ditoo_mic.cli:main"

@@ -60,3 +60,48 @@ The app shares these commands across device families. Presence is not proof of m
 ## Evidence convention
 
 APK-derived: command builder or model-specific UI path inspected. Shared: builder present but model compatibility not proven. Hardware-confirmed: reproducible capture and observation on named model/firmware. Offline tests are never hardware confirmation. Keep source/version/method references in new command docs.
+
+
+## Transient display (independent hardware evidence)
+
+Source: https://github.com/nowheremanx/ditoo-claude-meter/blob/main/docs/PROTOCOL.md
+reports physical Ditoo Mic tests. This SDK implements the described wire format
+independently; it has not reproduced those tests on its own hardware.
+
+- 45 05 selects design view; 45 00 selects clock. Wait 1.5 s after selecting design.
+- 44 payload: 00 0A 0A 04 followed by an inner frame.
+- Inner frame: AA, total inner length LE16 (including AA and length), delay LE16
+  (0 for still image), palette flag 00, palette count U8 (0 means 256), RGB palette,
+  256 row-major indices packed LSB-first at max(1, ceil(log2(palette_count))) bits.
+- 49 payload: total encoded animation length LE16, zero-based chunk index U8,
+  up to 200 bytes of concatenated inner frames. Durations are per frame in ms.
+  Limit 51,200 bytes and 255 frames is SDK policy, not a tested firmware limit.
+- 44 and 49 have no ACK in the cited tests. Mode and brightness can be read from
+  46 response data offsets 0 and 6 respectively (after 04/opcode/status).
+- The official phone app can hold the device even while the Classic socket opens.
+  Disconnect the app if status queries time out.
+
+The uploaded APK also shows the 44 header in CmdManager.A0. Its pixel codec
+delegates to native NDKMain.pixelEncode via p057f4/h.java.
+
+## NewAniSendMode2020 (persistent custom slot, offline only)
+
+DeviceFunction.java enables it for both DitooMic variants. The opcode is 8C,
+not 49. CmdManager.P2 and L0, LightMakeNewModel.y/v/t and p057f4/h.java f()
+show this envelope:
+
+- 8C 00 + total encoded length LE32 + slot U8 (start)
+- 8C 01 + total encoded length LE32 + chunk index LE16 + <=256 data bytes
+- 8C 02 (finish)
+- u.java handles a response with subcode 01 and a requested chunk index LE16.
+
+slot-preview builds these packets for a caller-supplied already encoded blob.
+It cannot establish that transient 49 inner frames equal the vendor native codec
+output, and does not send them. Live slot writes require tested ACK/retransmission
+and completion behavior.
+
+## Additional shared read commands
+
+42 empty (alarm, CmdManager.k); AC empty (auto-power-off); 79 FF (sleep mode,
+CmdManager query). Payload response meanings and DitooMic firmware behavior
+remain unverified. No guessed setter payloads are exposed.
