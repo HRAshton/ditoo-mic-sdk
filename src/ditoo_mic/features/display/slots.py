@@ -13,15 +13,10 @@ def upload_slot(client, encoded: bytes, slot: int, *, allow_experimental=False):
     frames = slot_upload_packets(encoded, slot)
     chunks = frames[1:-1]
     client._synchronize()
-    client.pending.clear()
+    client.discard_buffered_frames()
 
     def read_reply():
-        if not client.pending:
-            data = client.transport.recv(4096)
-            if not data:
-                raise OSError("device disconnected during slot upload")
-            client.pending.extend(client.reader.feed(data))
-        return client.pending.popleft() if client.pending else None
+        return client.receive_frame("device disconnected during slot upload")
 
     client.send(frames[0])
     deadline = monotonic() + client.timeout

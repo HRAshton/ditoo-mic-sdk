@@ -26,7 +26,7 @@ class AssetTests(unittest.TestCase):
     def test_slot_resend(self):
         encoded=encode_slot_animation([PixelFrame.solid((255,0,0),100)]*8)
         t=Transport([ack(0xb1),ack(0x8c,bytes([1,0,0]))])
-        with Client(t) as c, patch("ditoo_mic.slots.sleep"):
+        with Client(t) as c, patch("ditoo_mic.features.display.slots.sleep"):
             result=c.save_encoded_animation(encoded,0,allow_experimental=True)
         self.assertFalse(result["saved_verified"])
         self.assertEqual(result["retransmissions"],1)
@@ -41,7 +41,7 @@ class AssetTests(unittest.TestCase):
 
     def test_slot_bad_resend(self):
         t=Transport([ack(0xb1),ack(0x8c,bytes([1,1,0]))])
-        with Client(t) as c, patch("ditoo_mic.slots.sleep"):
+        with Client(t) as c, patch("ditoo_mic.features.display.slots.sleep"):
             with self.assertRaises(ProtocolError):
                 c.save_encoded_animation(b"abc",0,allow_experimental=True)
 

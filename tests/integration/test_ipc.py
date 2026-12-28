@@ -105,8 +105,8 @@ class IPCTests(unittest.TestCase):
         reply=Mock(status=200)
         reply.read.return_value=b'{"nonce":"'+b'0'*64+b'","proof":"fake"}'
         conn.getresponse.return_value=reply
-        with patch("ditoo_mic.server.connection",return_value=conn), patch(
-            "ditoo_mic.server.endpoint"), patch("ditoo_mic.server.token",return_value="a"*64):
+        with patch("ditoo_mic.daemon.rpc.connection",return_value=conn), patch(
+            "ditoo_mic.daemon.rpc.endpoint"), patch("ditoo_mic.daemon.rpc.token",return_value="a"*64):
             with self.assertRaisesRegex(OSError,"authentication failed"):
                 rpc("send",frame="01030074000002")
         self.assertEqual(conn.request.call_count,1)

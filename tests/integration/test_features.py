@@ -46,12 +46,12 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())["status"], "dry-run")
 
     def test_discovery(self):
-        with patch("ditoo_mic.discovery.sys.platform", "linux"), patch(
-            "ditoo_mic.discovery._run", return_value="Device AA:BB:CC:DD:EE:FF DitooMic-Audio\n"
+        with patch("ditoo_mic.device.discovery.sys.platform", "linux"), patch(
+            "ditoo_mic.device.discovery._run", return_value="Device AA:BB:CC:DD:EE:FF DitooMic-Audio\n"
         ):
             self.assertEqual(paired_devices()[0]["name"], "DitooMic-Audio")
-        with patch("ditoo_mic.discovery.sys.platform", "linux"), patch(
-            "ditoo_mic.discovery._run", return_value="Service Name: Serial Port\n (0x1101)\n Channel: 3\n"
+        with patch("ditoo_mic.device.discovery.sys.platform", "linux"), patch(
+            "ditoo_mic.device.discovery._run", return_value="Service Name: Serial Port\n (0x1101)\n Channel: 3\n"
         ):
             self.assertEqual(spp_channels("AA:BB:CC:DD:EE:FF"), [3])
 
