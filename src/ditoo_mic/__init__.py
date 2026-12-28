@@ -26,3 +26,9 @@ from .display import encode_slot_animation
 from .assets import planner_asset, indexed_asset, boot_asset
 
 __all__ += ["display_settings", "decode_power", "encode_slot_animation", "planner_asset", "indexed_asset", "boot_asset"]
+
+from .client import DeviceAPI
+from .backend import DeviceBackend
+from .protocol.registry import ArgumentSpec, CommandSpec
+
+__all__ += ["DeviceAPI", "DeviceBackend", "ArgumentSpec", "CommandSpec"]
