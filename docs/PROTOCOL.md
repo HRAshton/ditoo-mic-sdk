@@ -105,3 +105,38 @@ and completion behavior.
 42 empty (alarm, CmdManager.k); AC empty (auto-power-off); 79 FF (sleep mode,
 CmdManager query). Payload response meanings and DitooMic firmware behavior
 remain unverified. No guessed setter payloads are exposed.
+
+
+## Tool, game and media operations (APK-derived)
+
+Source is the same uploaded build 650; command names below refer to
+bluetooth/CmdManager.java and SppProc$CMD_TYPE.java. Hardware testing pending.
+
+| Opcode | Payload | Builder / call site |
+| --- | --- | --- |
+| 71 | tool ID (0 stopwatch, 1 score, 2 noise, 3 timer) | Z0, ToolServer |
+| 72 | 00, action (0 stop, 1 start, 2 reset) | t3, StopwatchFragment |
+| 72 | 01, enabled, red LE16, blue LE16 | u3, ScoreboardFragment |
+| 72 | 02, 01 on / 02 off | v3, ToolServer |
+| 72 | 03, enabled, minutes, seconds | s3, CountDownFragment |
+| A0 | enabled, game index (1..15; 0 on exit) | q2, GameModel, GameHorizontalMainFragment |
+| 17 / 21 | key (1 left, 2 right, 3 up, 4 down, 5 switch) | u1/v1, GameHorizontalMainFragment |
+| 12 | 0 previous / 1 next | T2, SdModel |
+| 05 | 0 Bluetooth / 3 SD | x3, SppProc$WORK_MODE |
+| 7D / B4 | empty, SD count / info | r0 / p0, SdModel |
+| 11 / B8 | track ID / position LE16 | e3 / f3, SdModel |
+| B9 | SD play mode byte | R2 |
+| 79 | 0 / 1 sleep mode | i3, SleepMainFragment |
+| AD | RGB bytes | h3, SleepMainFragment |
+| AE | light byte | j3 |
+| AB | delayed power-off raw value LE16 | T1, LightSettingServer |
+| 5F | signed temperature byte, icon byte | r1, WeatherModel.sendTemp |
+| 2B | raw 0/1 flag | q3 |
+
+WeatherUtils.returnType maps icons 01,02,03,04,09,10,11,13,50 to
+1..9 with suffix d and 10..18 with suffix n. Temperature is sent as a
+signed byte; confirm display-unit configuration before use. Raw SD
+position, sleep level, power timer and mode limits require firmware tests.
+Scoreboard range 0..999 and countdown 0..59 each are SDK constraints
+matching the app UI. SD listing opcode 07 returns multiple records and
+is not exposed by the single-response client.

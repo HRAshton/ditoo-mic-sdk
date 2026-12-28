@@ -8,3 +8,7 @@ __all__ = ["Client", "Command", "KaraokeConfig", "RecordAction", "VoiceMode",
            "Frame", "ProtocolError", "encode", "decode", "RFCOMMTransport", "SerialTransport", "Transport", "PixelFrame", "image_packet", "animation_packets"]
 
 from .display import PixelFrame, image_packet, animation_packets
+
+from .features import FEATURES, build_feature
+
+__all__ += ["FEATURES", "build_feature"]
