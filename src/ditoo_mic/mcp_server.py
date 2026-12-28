@@ -8,7 +8,7 @@ from .daemon.client import RemoteClient
 from .commands import Command, level
 from .protocol import Frame
 from .features import FEATURES
-from .display import PixelFrame, design_mode, image_packet
+from .features.display import PixelFrame, design_mode, image_packet
 
 
 def _client():

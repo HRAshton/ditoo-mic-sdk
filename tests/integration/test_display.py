@@ -3,7 +3,7 @@ import io
 import json
 import unittest
 from unittest.mock import patch
-from ditoo_mic.display import PixelFrame, image_packet, animation_packets, slot_upload_packets
+from ditoo_mic.features.display import PixelFrame, image_packet, animation_packets, slot_upload_packets
 from ditoo_mic.protocol import decode
 from ditoo_mic import Client
 from ditoo_mic.cli import main

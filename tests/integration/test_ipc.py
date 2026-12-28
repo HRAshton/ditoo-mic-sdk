@@ -11,8 +11,8 @@ import time
 import unittest
 from threading import Lock
 from unittest.mock import patch, Mock
-from ditoo_mic.server import rpc
-from ditoo_mic.ipc import connection, endpoint, run_queued, signature, token
+from ditoo_mic.daemon.rpc import rpc
+from ditoo_mic.daemon.ipc import connection, endpoint, run_queued, signature, token
 
 
 class IPCTests(unittest.TestCase):

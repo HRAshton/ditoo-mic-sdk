@@ -6,10 +6,12 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch, MagicMock
 from ditoo_mic.cli import main
-from ditoo_mic.devices import Device, Registry, recognized_model
+from ditoo_mic.device.models import Device, recognized_model
+from ditoo_mic.device.registry import Registry
 from ditoo_mic.protocol import Frame
-from ditoo_mic.server import Manager, RemoteClient
-from ditoo_mic.radio import validate_url, Radio
+from ditoo_mic.daemon.manager import Manager
+from ditoo_mic.daemon.client import RemoteClient
+from ditoo_mic.integrations.host_radio import validate_url, Radio
 from ditoo_mic.diagnostics import offline_test
 
 

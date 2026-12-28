@@ -7,23 +7,24 @@ from .transport import RFCOMMTransport, SerialTransport, Transport
 __all__ = ["Client", "Command", "KaraokeConfig", "RecordAction", "VoiceMode",
            "Frame", "ProtocolError", "encode", "decode", "RFCOMMTransport", "SerialTransport", "Transport", "PixelFrame", "image_packet", "animation_packets"]
 
-from .display import PixelFrame, image_packet, animation_packets
+from .features.display import PixelFrame, image_packet, animation_packets
 
 from .features import FEATURES, build_feature
 
 __all__ += ["FEATURES", "build_feature"]
 
-from .server import RemoteClient
+from .daemon.client import RemoteClient
 
 __all__ += ["RemoteClient"]
 
-from .alarms import Alarm, decode_alarms
+from .features.alarms import Alarm, decode_alarms
 
 __all__ += ["Alarm", "decode_alarms"]
 
-from .settings import display_settings, decode_power
-from .display import encode_slot_animation
-from .assets import planner_asset, indexed_asset, boot_asset
+from .features.display.commands import display_settings
+from .features.power import decode_power
+from .features.display import encode_slot_animation
+from .features.display.assets import planner_asset, indexed_asset, boot_asset
 
 __all__ += ["display_settings", "decode_power", "encode_slot_animation", "planner_asset", "indexed_asset", "boot_asset"]
 
