@@ -28,7 +28,7 @@ def checked_home():
 
 
 def token():
-    # New key: do not reuse a bearer token that may have been exposed by v1.
+    # Private key used for mutual authentication.
     path = checked_home() / "server.key-v2"
     flags = getattr(os, "O_NOFOLLOW", 0)
     try:

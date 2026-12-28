@@ -40,7 +40,7 @@ def decode_alarms(data: bytes):
         index, enabled, hour, minute, week, mode, trigger, lo, hi, volume = data[offset:offset+10]
         if enabled not in (0, 1):
             raise ProtocolError("invalid alarm enabled flag")
-        # The app indexes records by position, not by the first byte.
+        # Use the record position as the alarm index.
         result.append(Alarm(offset // 10, bool(enabled), hour, minute, week,
                             mode, trigger, lo + 100 * hi, volume))
     return result

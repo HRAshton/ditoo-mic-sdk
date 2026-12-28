@@ -59,7 +59,7 @@ class CommandSpec:
 
     def schema(self):
         return {"description": self.description, "effect": "depends on action" if self.query_when else ("read" if self.query else "write"),
-                "evidence": "apk-derived; hardware verification pending",
+                "evidence": "hardware verification pending",
                 "input_schema": {"type": "object", "properties": {a.name: a.schema() for a in self.args},
                                  "required": [a.name for a in self.args], "additionalProperties": False}}
 

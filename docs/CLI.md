@@ -1,159 +1,135 @@
-# CLI contract (v0.5)
+# Command-line interface
 
-Usage: `ditoo [global options] COMMAND [arguments]`. Place global options before the command.
+```text
+ditoo [global options] COMMAND [arguments]
+```
 
-| Option | Meaning |
+Global options precede the command. Use `ditoo --help` for command discovery, `ditoo COMMAND --help` for arguments and `ditoo capabilities` for machine-readable command metadata.
+
+## Connection options
+
+| Option | Description |
 | --- | --- |
-| --address | Classic device MAC; defaults to DITOO_ADDRESS |
-| --port | Outgoing SPP COM port, defaults to DITOO_PORT; mutually exclusive with address/selector |
-| --channel | RFCOMM channel; if omitted, resolve with SDP |
-| --timeout | Socket timeout seconds, default 5 |
-| --model | DitooMic (default) or DitooMic5 |
-| --dry-run | Encode only; no device connection |
+| `-s, --serial` | MAC address, serial port or registered alias |
+| `--address` | Bluetooth MAC; defaults to DITOO_ADDRESS |
+| `--port` | Outgoing SPP port; defaults to DITOO_PORT |
+| `--channel` | RFCOMM channel; otherwise resolve via SDP |
+| `--model` | DitooMic or DitooMic5; otherwise infer from device identity or use DitooMic |
+| `--timeout` | Device timeout in seconds; default 5 |
+| `--no-server` | Direct connection for device operations |
+| `--dry-run` | Encode supported commands without Bluetooth |
 
-`ditoo capabilities` returns versioned JSON with implemented commands, effects and argument hints. `ditoo COMMAND --help` provides exact argument syntax. Help is human-readable; other command results are JSON.
+Use one device selector. Environment defaults also count as selectors. Explicitly unset conflicting environment variables.
+
+## Device management
+
+| Command | Purpose |
+| --- | --- |
+| devices [-l] | Paired or registered candidates and cached connection state |
+| connect [DEVICE] | Connect, probe and register |
+| disconnect [DEVICE] | Release connection, retain registration |
+| reconnect [DEVICE] | Reopen connection |
+| forget [DEVICE] | Remove registration and aliases, not OS pairing |
+| alias NAME DEVICE | Assign alias to registered device |
+| get-state | Cached state |
+| wait-for-device [--wait SECONDS] | Wait for a responding device; default 30 seconds |
+| start-server / kill-server | Manage local server |
+| logcat | Recent server events, opcode and timestamp metadata |
+| discover | Linux paired-device discovery |
+| sdp MAC | Linux SPP channel discovery |
+| ports | List serial ports |
+| version | Package version |
+
+One recognized paired or registered candidate is selected automatically. Multiple candidates require explicit selection. A cached connection is not proof of device liveness; use `display-status` or `doctor --hardware`.
+
+## Device operations
 
 | Command | Arguments |
 | --- | --- |
-| capabilities | none |
-| ports | none; optional serial dependency |
 | solid | RRGGBB |
-| image | path [--resize] |
-| animation | path [--resize] |
+| image / animation | PATH [--resize] |
 | clock | none |
-| slot-preview | path --slot N; always offline, encoded blob input |
-| alarm-get | none |
-| sleep-get | none |
-| power-off-get | none |
-| mic-status | none |
-| karaoke-get | none |
-| karaoke-set | --streaming 0/1 --original 0/1 --lower-background 0/1 --mode 0..8 |
-| record | status, start, stop, play, stop-playback |
+| display-status / display-settings | none |
+| brightness / volume-set | integer 0..100 |
 | volume-get | none |
-| volume-set | 0..100 |
-| brightness | 0..100 |
 | playback-get | none |
 | playback-set | 0 or 1 |
-| display-status | none |
 | time-set | ISO 8601 wall-clock datetime |
+| mic-status / karaoke-get | none |
+| karaoke-set | --streaming 0/1 --original 0/1 --lower-background 0/1 --mode 0..8 |
+| record | status, start, stop, play, stop-playback |
+| alarm-get / sleep-get / power-off-get | none |
+| sd-list | [--start 0..65535] [--limit 1..128] |
+| celebration-list | none |
+| firmware-get | none |
 
-The 0..100 level limits are SDK validation policy, not a firmware guarantee. Time is sent as provided without timezone conversion.
+Other positional device commands are described in [SETTINGS.md](SETTINGS.md). Image, animation and asset operations are described in [ASSETS.md](ASSETS.md).
 
-## Machine use
+The 0..100 limits are SDK validation ranges, not verified percentages. The time setter uses supplied wall-clock fields without timezone conversion. Recording requires a suitable microSD card.
+
+## JSON and exit codes
+
+Normal results and handled errors use JSON on stdout. Help is human-readable; interactive prompts go to stderr.
+
+```sh
+ditoo --dry-run mic-status
+```
 
 ```json
 {"command":"mic-status","ok":true,"packet_hex":"01 05 00 bd 20 00 e2 00 02","status":"dry-run"}
 ```
 
-- dry-run: packet only.
-- response: response_hex contains data after the acknowledgement header (and extended subcommand if applicable).
-- sent: acknowledged=false; OS accepted the write, firmware confirmation unknown.
-- errors: ok=false, error and type; no automatic retries.
-
-Exit codes: 0 success (including a send or dry run), 2 invalid arguments, 3 transport/timeout, 4 protocol failure. Other unhandled failures use Python's normal error exit. Use JSON parser rather than matching human text.
-
-For AI agents: discover commands, validate model, preview packet, obtain authorization for mutations, send once and verify by querying when possible. Do not interpret undocumented response bytes as confirmed device state. MCP and formal tool schemas are future work; use subprocess argv rather than shell interpolation.
-
-Display commands emit packets_hex (array) including the design-mode switch. slot-preview emits packet_hex (array); it never connects. Image files require the images extra. The port and address options are mutually exclusive, including environment defaults. Unset a stale environment variable before switching transports.
-
-
-## Additional device operations
-
-Global options precede command. All arguments below are positional; use
-`--dry-run` to encode without connecting. `capabilities` includes JSON
-input_schema for the following feature registry commands.
-
-| Command | Arguments |
+| Result | Meaning |
 | --- | --- |
-| tool-get | stopwatch / scoreboard / noise / countdown |
-| stopwatch | stop / start / reset |
-| scoreboard | enabled (0/1), red (0..999), blue (0..999) |
-| noise | on / off |
-| countdown | enabled (0/1), minutes (0..59), seconds (0..59) |
-| game-start | game index 1..15 |
-| game-stop | none |
-| key-down / key-up | left / right / up / down / switch |
-| track | previous / next |
-| audio-source | bluetooth / sd |
-| sd-count / sd-info | none; raw replies |
-| sd-track | id (0..65535) |
-| sd-position | raw position (0..65535) |
-| sd-mode | raw mode ID (0..255) |
-| sleep-mode | enabled (0/1) |
-| sleep-color | red, green, blue (0..255 each) |
-| sleep-light | level (0..100) |
-| power-off-set | raw timer (0..65535); unit unverified |
-| weather-now | signed temperature (-128..127), weather icon (01d..50n from supported set) |
-| temperature-unit | raw flag 0/1 |
-| discover | list paired Linux Bluetooth devices, no active scan |
-| sdp | MAC address; query Linux SPP channels |
+| dry-run | Offline encoded request |
+| response | response_hex contains bytes after the ACK header and extended subcommand; data includes decoded fields when available |
+| sent | Request sent; acknowledged=false does not establish firmware success |
+| transfer-sent | Experimental slot transfer completed on the host; saved_verified=false |
+| ok=false | Handled error with error and type |
 
-Raw timer, SD position/mode and temperature unit values require knowledge
-of the device configuration; no semantic unit is assumed. For games send
-a corresponding key-up after key-down. Both display-status and volume-get
-include decoded data when the expected response fields are present; the
-raw response is retained.
+Multi-packet display and asset commands use packets_hex. Offline slot-preview uses packet_hex as an array. Management and diagnostic commands return operation-specific JSON.
 
-## Packaging
-
-Install via pipx or build a local binary as described in README. Optional
-MCP setup is in [MCP.md](MCP.md).
-
-
-## Device management and daemon
-
-Global flags: -s / --serial MAC|COM|alias, --no-server (direct connection).
-Explicit --address, --port, -s, and positional device selection are mutually
-exclusive; unset conflicting DITOO_ADDRESS/DITOO_PORT environment defaults.
-Model is discovered when possible, otherwise DitooMic. Explicit --model overrides.
-
-| Command | Arguments |
+| Exit | Meaning |
 | --- | --- |
-| devices | -l optional; JSON always detailed |
-| connect | optional device; probes and saves local registration |
-| disconnect | optional device; closes cached connection |
-| reconnect | optional device; closes/reopens |
-| forget | optional device; removes registration and aliases |
-| alias | NAME DEVICE |
-| get-state | cached connected/offline |
-| wait-for-device | --wait seconds (default 30) |
-| start-server / kill-server | none |
-| logcat | recent metadata, no raw packet/recording content |
-| version | package version |
-| doctor | --hardware optional |
-| test | --hardware, --interactive, --feature all/display/audio/mic/tools |
-| radio | play URL / stop / status |
+| 0 | Success, including dry-run or unconfirmed send |
+| 2 | Invalid argument |
+| 3 | Transport or timeout error |
+| 4 | Protocol error or failed diagnostic checks |
 
-Live commands start the server automatically. Dry-run device operations remain
-offline and do not start it. The server uses a private Unix socket on Linux/macOS and loopback TCP on Windows (127.0.0.1:47653). DITOO_SERVER_PORT explicitly selects loopback TCP on any OS. Both endpoints use mutual HMAC challenge-response (authentication and integrity, not encryption); the reusable key in ~/.ditoo/server.key-v2 is never sent. DITOO_HOME must be private (0700 on POSIX, private user ACL on Windows). Stop an older daemon with its original CLI before upgrading. One server per port; no
-remote exposure or WSL bridge. Connections are serialized; failed writes
-are never retried automatically. Cached connected is not a live guarantee;
-use display-status or doctor --hardware to probe. The core Client drains prior write ACKs with a distinct read barrier before a query, for both direct and daemon use. This relies on ordered firmware replies; reconnect after a failed barrier. Requests have authenticated deadlines and expired queued operations are rejected before dispatch. An already-started device operation is not cancellable and a timeout does not prove it did not execute.
+Use subprocess argument arrays, parse JSON and inspect the result fields. Do not automatically retry a failed write. Query the device when possible to verify mutations.
 
-The server logs opcode/action and timestamps, not raw payloads or stream URLs.
-The CLI keeps JSON stdout; interactive prompts go to stderr. Hardware test
-failures return exit 4. Radio status indicates the player process is running,
-not that audio is audible. Radio needs mpv on the host PATH at server startup.
+## Local server
 
+The default endpoint is a private Unix socket on Linux/macOS and loopback TCP at 127.0.0.1:47653 on Windows. The daemon authenticates both directions with HMAC challenge-response. It serializes device operations, rejects expired queued requests and does not automatically repeat mutations. An operation already dispatched cannot necessarily be cancelled.
 
-Additional structured operations:
-
-| Command | Arguments |
+| Environment variable | Purpose |
 | --- | --- |
-| alarm-get | none; decoded records if response is exactly 100 bytes |
-| alarm-set | index 0..9, enabled 0/1, hour, minute, week_mask, raw mode, raw trigger, frequency_tenths, volume |
-| sd-list | --start 0..65535, --limit 1..128 (default 100) |
-| notify | raw type code 0..255, text (max 128 UTF-8 bytes) |
-| planner-get | none; reads enabled state |
-| firmware-get | none; raw reply |
+| DITOO_ADDRESS | Default Bluetooth MAC |
+| DITOO_PORT | Default serial port |
+| DITOO_HOME | Data directory; defaults to ~/.ditoo |
+| DITOO_SERVER_PORT | Override endpoint with loopback TCP port |
 
-Alarm-set overwrites all fields of the selected slot. Preserve fields you
-do not intend to change. SD-list returns count, tracks [{id,title}] and
-next_start (null for last page); incomplete pages return protocol errors.
-The dry-run shows the preliminary count request without reading hardware.
+Keep the data directory private (0700 on POSIX, private user ACL on Windows). The authentication key remains local; IPC authenticates messages but does not encrypt them. Stop the daemon before using direct transport. Event logs exclude raw payloads and stream URLs.
 
-## Device configuration and native assets
+## Diagnostics
 
-See [SETTINGS.md](SETTINGS.md) and [ASSETS.md](ASSETS.md). The command registry supplies exact positional schemas; use capabilities and command --help. Planner-get no longer accepts a slot index: 57 00 queries the planner enabled state, 57 01 stops it. Experimental uploads require --experimental for live sends.
+```sh
+ditoo doctor [--hardware]
+ditoo test
+ditoo test --hardware --feature mic
+ditoo test --hardware --interactive --feature display
+```
 
-Celebration-list reads all ten records; celebration-set writes annual date/time, title and GIF flag. The old planner-get INDEX syntax has been removed. For weather-forecast, provide a timestamp and JSON list of [temperature,icon] pairs. See SETTINGS.md for exact wire fields.
+The test feature selector accepts all, display, audio, mic and tools. See [TESTING.md](TESTING.md).
+
+## Host audio
+
+Install mpv and select the speaker as the system Bluetooth audio output. Supply a direct HTTP(S) stream URL:
+
+```sh
+ditoo radio play https://example.org/live
+ditoo radio status
+ditoo radio stop
+```
+
+Replace the example URL with a real stream. The daemon manages the player process and stops it on shutdown. Status reports process state, not audible output. This is host-side internet radio, not device FM control.

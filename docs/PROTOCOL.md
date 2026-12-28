@@ -1,167 +1,169 @@
-# Wire protocol notes
+# Bluetooth wire protocol
 
-Evidence: static review of Divoom Android v3.8.50 (build 650), decompiled Java. Paths below are relative to sources/com/divoom/Divoom/. No physical-device testing has been performed by this SDK.
+This document describes the packet formats implemented by the SDK for DitooMic and DitooMic5. Physical-device validation is incomplete; fields labeled raw have no guaranteed semantic interpretation. Hexadecimal bytes are shown without 0x prefixes. LE16 and LE32 are unsigned little-endian values; U8 is an unsigned byte.
 
-## Transport and framing
+## Framing
 
-Bluetooth Classic RFCOMM. DeviceFunction.java under utils/DeviceFunction/ identifies DitooMic (23) and DitooMic5 (35), defaults to BlueModeEnum.NewMode and assigns DitooSoundConsole. OldMode escaping is not used by these profiles.
-
-bluetooth/u.java methods c(), k(), l() distinguish NewMode and OldMode. NewMode:
+Bluetooth Classic RFCOMM/SPP carries a length-prefixed binary stream.
 
 ```text
-01 | length LE16 | opcode U8 | payload N bytes | sum LE16 | 02
-length = N + 3
-sum = (sum(length bytes + opcode + payload)) mod 65536
+01 | length LE16 | opcode U8 | payload | checksum LE16 | 02
+length = payload byte count + 3
+checksum = sum(length bytes + opcode + payload) modulo 65536
 total wire bytes = length + 4
 ```
 
-No escaping. Do not split on 02 because it can occur inside payload. Decode by length; validate boundaries and checksum. SDK reader supports fragmentation/coalescing and fails closed on malformed input.
+There is no byte escaping. Parse by length, not delimiters alone. FrameReader handles fragmented and coalesced packets and rejects invalid checksums or boundaries.
 
-Example: wireless mic status `01 05 00 BD 20 00 E2 00 02`.
+Example microphone status request: `01 05 00 BD 20 00 E2 00 02`.
 
-## Replies
+## Acknowledgements
 
-bluetooth/u.java h() parses command-check opcode 04, echoed command at offset 4, status byte at offset 5 (55 observed for success), extended subcommand at offset 6. Method i() dispatches the extended data. SDK expects this acknowledgement shape. Exact non-success variants, unsolicited events and firmware-specific responses need captures. No request IDs exist.
+Response opcode 04 contains the original opcode, status (55 for success), then data. For extended BD replies, the first data byte is the subcommand. There are no request IDs. ProtocolSession uses a distinct read barrier to drain earlier write replies before subsequent queries; this assumes ordered firmware responses. Reconnect after failed synchronization. Sends without a response do not establish firmware success.
 
-## Mic and karaoke
+## Core commands
 
-Command BD = SPP_DIVOOM_EXTERN_CMD. Subcommand values from bluetooth/SppProc$EXT_CMD_TYPE.java.
+| Opcode | Payload / meaning |
+| --- | --- |
+| 08 / 09 | volume U8 / query |
+| 0A / 0B | playback 0/1 / query |
+| 18 | year mod 100, year div 100, month, day, hour, minute, second, weekday (Sunday=0) |
+| 46 | display status query |
+| 74 / 31 | brightness U8 / query |
+| 97 | 00 firmware query |
+| BD 20 00 | microphone status |
+| BD 1D action | 0 status, 1 record, 2 stop, 3 play, 4 stop playback |
+| BD 1E 00 | karaoke query |
+| BD 1E 01 | streaming, original, lower background, voice mode, eight zero bytes |
 
-| Request opcode/payload | Meaning | Evidence |
-| --- | --- | --- |
-| BD 20 00 | Wireless microphone query | CmdManager method referencing SPP_SECOND_WIRELESS_MIC_CTRL |
-| BD 1D 00 | Record status | CmdManager.R0 |
-| BD 1D 01 | Start recording | CmdManager.n3; SoundControlFragment |
-| BD 1D 02 | Stop recording | same |
-| BD 1D 03 | Play recording | same |
-| BD 1D 04 | Stop playback | same |
-| BD 1E 00 | Get karaoke | CmdManager.Q0 |
-| BD 1E 01 s o b m 00 x 8 | Set karaoke | CmdManager.m3; SoundControlFragment |
+Karaoke readback contains four configuration bytes. Microphone status byte 0 is a warning state; recording status 1/2/3 maps to recording/playing/idle. Other status codes remain unknown.
 
-The four config fields are streaming, original sound, lower background, mode. Total extended payload is 14 bytes. Response after the extended subcommand contains four config bytes (u.java i()). Mic and record return a byte, but semantic state mapping is intentionally not asserted here.
+## Transient display
 
-Voice modes per view/fragment/soundControl/SoundControlFragment.java:
-0 singing idol; 1 EDM C; 2 EDM D; 3 popular; 4 host; 5 studio; 6 original; 7 robot; 8 child. The DitooMic5 UI omits modes 1 and 2. Recording and playback are gated by TF/microSD availability in the app. Streaming UI warns a PC connection is needed.
+45 05 selects design mode; 45 00 selects clock. Allow 1.5 seconds after the design-mode switch.
 
-## Shared commands
+44 payload: 00 0A 0A 04 followed by an inner pixel frame.
 
-| Request | Payload | Evidence |
-| --- | --- | --- |
-| 08 | volume U8 | CmdManager, SPP_SET_VOL |
-| 09 | empty | SPP_GET_VOL |
-| 0A | 0/1 | SPP_SET_PLAY_STATUS |
-| 0B | empty | SPP_GET_PLAY_STATUS |
-| 18 | year mod 100, year div 100, month, day, hour, minute, second, weekday Sunday=0 | CmdManager.X0 |
-| 46 | empty | SPP_GET_BOX_MODE |
-| 74 | brightness U8 | CmdManager.z2 |
+```text
+AA | inner total length LE16 | duration LE16 | palette flag 00
+   | palette count U8 | RGB palette | packed pixel indices
+```
 
-The app shares these commands across device families. Presence is not proof of model-specific firmware support. Brightness and volume range 0..100 is a conservative SDK policy; capture UI-to-wire mapping before claiming percent units. Raw replies remain raw until documented.
+Length includes AA and the length field. Duration is zero for still images, milliseconds for animations. Palette count 0 represents 256 colors. Pack 256 row-major indices LSB-first using max(1, ceil(log2(palette count))) bits per pixel.
 
-## Evidence convention
+49 animation payload: total encoded length LE16, chunk index U8, up to 200 bytes of concatenated inner frames. SDK limits are 255 frames and 51,200 bytes. Transient image/animation commands may not return ACKs. The format is also described in [independent hardware observations](https://github.com/nowheremanx/ditoo-claude-meter/blob/main/docs/PROTOCOL.md).
 
-APK-derived: command builder or model-specific UI path inspected. Shared: builder present but model compatibility not proven. Hardware-confirmed: reproducible capture and observation on named model/firmware. Offline tests are never hardware confirmation. Keep source/version/method references in new command docs.
+## Display and lighting settings
 
+| Opcode / subcommand | Payload |
+| --- | --- |
+| 45 00 | variant, face, flag, humidity, weather, number, RGB |
+| 45 01 | RGB, brightness, effect, enabled, 00 00 00 |
+| 45 02 | gallery |
+| 45 03 | special preset |
+| 45 04 | visualizer preset, eight zeros |
+| 23 | 0 left, 1 right, 2 middle |
+| 2D / 26 / 22 | clock format / clock preview / eye guard; FF query or flag |
+| 6E | LED mode flag |
+| 86 00 | LED speed |
+| 86 01 | UTF-16 code-unit count, UTF-16LE text |
+| 7C | total glyph count, start index, batch count, records (UTF-16LE unit + 32-byte glyph) |
+| 16 | GIF speed LE16 |
+| B6 | rhythm index; FF query |
 
-## Transient display (independent hardware evidence)
+46 response: offsets 0 mode, 1 raw channel, 2 special preset, 3..5 lighting RGB, 6 brightness, 7 effect, 8 enabled, 9 visualizer, 10 raw music value, 11 clock variant, 12..14 clock RGB, 15 face, 16..19 flag/humidity/weather/number. Basic status requires seven bytes; complete display settings require twenty.
 
-Source: https://github.com/nowheremanx/ditoo-claude-meter/blob/main/docs/PROTOCOL.md
-reports physical Ditoo Mic tests. This SDK implements the described wire format
-independently; it has not reproduced those tests on its own hardware.
+## Persistent transfers (experimental)
 
-- 45 05 selects design view; 45 00 selects clock. Wait 1.5 s after selecting design.
-- 44 payload: 00 0A 0A 04 followed by an inner frame.
-- Inner frame: AA, total inner length LE16 (including AA and length), delay LE16
-  (0 for still image), palette flag 00, palette count U8 (0 means 256), RGB palette,
-  256 row-major indices packed LSB-first at max(1, ceil(log2(palette_count))) bits.
-- 49 payload: total encoded animation length LE16, zero-based chunk index U8,
-  up to 200 bytes of concatenated inner frames. Durations are per frame in ms.
-  Limit 51,200 bytes and 255 frames is SDK policy, not a tested firmware limit.
-- 44 and 49 have no ACK in the cited tests. Mode and brightness can be read from
-  46 response data offsets 0 and 6 respectively (after 04/opcode/status).
-- The official phone app can hold the device even while the Classic socket opens.
-  Disconnect the app if status queries time out.
+8C uses the following envelopes:
 
-The uploaded APK also shows the 44 header in CmdManager.A0. Its pixel codec
-delegates to native NDKMain.pixelEncode via p057f4/h.java.
+| Phase | Payload |
+| --- | --- |
+| Start | 00, total length LE32, slot U8 |
+| Data | 01, total length LE32, chunk index LE16, up to 256 bytes |
+| Finish | 02 |
+| Resend request | ACK 04 8C 55 01, requested chunk index LE16 |
 
-## NewAniSendMode2020 (experimental persistent custom slot)
+The transfer waits for a successful B1 initialization ACK or matching 8C 00 reply. It sends chunks and finish, handles bounded resend requests, then reports transfer-sent after a quiet timeout. No reliable completion acknowledgement or stored-content readback is established. The SDK pixel encoding is a candidate for persisted assets, not a verified match.
 
-DeviceFunction.java enables it for both DitooMic variants. The opcode is 8C,
-not 49. CmdManager.P2 and L0, LightMakeNewModel.y/v/t and p057f4/h.java f()
-show this envelope:
+| Asset | Opcode and envelope |
+| --- | --- |
+| Alarm / celebration / visualizer | 51 / 55 / B7: index, total length LE16, chunk index U8, up to 200 bytes |
+| Startup/shutdown | 52: enabled, total length LE16, chunk index U8, up to 200 bytes |
+| Notification | 3C: icon index (skip reserved 8), length LE16, encoded bytes |
+| Planner | 56: count, index, start hour/minute, end hour/minute, 00, voice, play mode, week mask, length LE16, encoded bytes |
 
-- 8C 00 + total encoded length LE32 + slot U8 (start)
-- 8C 01 + total encoded length LE32 + chunk index LE16 + <=256 data bytes
-- 8C 02 (finish)
-- u.java handles a response with subcode 01 and a requested chunk index LE16.
+57 00 queries planner enable state; 57 01 stops it. See [ASSETS.md](ASSETS.md) for limits and write precautions.
 
-slot-preview builds these packets for a caller-supplied already encoded blob.
-It cannot establish that transient 49 inner frames equal the vendor native codec
-output, and does not send them. See ASSETS.md for experimental live transfer and unresolved completion semantics.
+## Extended settings
 
-## Additional shared read commands
+| BD subcommand | Payload after subcommand |
+| --- | --- |
+| 14 / 15 | saved-channel interval LE16 / query |
+| 16 | clear slot |
+| 17 | select slot; FF query |
+| 19 / 1A | save volume / auto-connect; FF query or flag |
+| 1B | GIF duration LE16 |
+| 1C | 00 query or 01 speed RGB |
+| 2B | 00 device information query |
 
-42 empty (alarm, CmdManager.k); AC empty (auto-power-off); 79 FF (sleep mode,
-CmdManager query). Payload response meanings and DitooMic firmware behavior
-remain unverified. No guessed setter payloads are exposed.
+## Audio and storage
 
+| Opcode | Payload |
+| --- | --- |
+| 05 / 13 | source (0 Bluetooth, 3 SD) / query |
+| 12 | 0 previous, 1 next |
+| 15 / 7D / B4 | SD presence / count / information queries |
+| 11 / B8 | track ID / playback position LE16 |
+| B9 | raw SD mode |
+| 6A | track, sample, enabled |
+| BC | mixer group, value |
+| 83 | song display flag; FF query |
+| A7 / A8 | sound control flag / query |
 
-## Tool, game and media operations (APK-derived)
+SD list: 07 followed by inclusive start and end LE16. Count reply from 7D is LE16. Each 07 response contains track ID LE16, title byte length LE16, UTF-16BE title. 14 marks completion. SDK pages contain at most 128 records and require all requested IDs.
 
-Source is the same uploaded build 650; command names below refer to
-bluetooth/CmdManager.java and SppProc$CMD_TYPE.java. Hardware testing pending.
+## Power, alarms, sleep
 
-| Opcode | Payload | Builder / call site |
-| --- | --- | --- |
-| 71 | tool ID (0 stopwatch, 1 score, 2 noise, 3 timer) | Z0, ToolServer |
-| 72 | 00, action (0 stop, 1 start, 2 reset) | t3, StopwatchFragment |
-| 72 | 01, enabled, red LE16, blue LE16 | u3, ScoreboardFragment |
-| 72 | 02, 01 on / 02 off | v3, ToolServer |
-| 72 | 03, enabled, minutes, seconds | s3, CountDownFragment |
-| A0 | enabled, game index (1..15; 0 on exit) | q2, GameModel, GameHorizontalMainFragment |
-| 17 / 21 | key (1 left, 2 right, 3 up, 4 down, 5 switch) | u1/v1, GameHorizontalMainFragment |
-| 12 | 0 previous / 1 next | T2, SdModel |
-| 05 | 0 Bluetooth / 3 SD | x3, SppProc$WORK_MODE |
-| 7D / B4 | empty, SD count / info | r0 / p0, SdModel |
-| 11 / B8 | track ID / position LE16 | e3 / f3, SdModel |
-| B9 | SD play mode byte | R2 |
-| 79 | 0 / 1 sleep mode | i3, SleepMainFragment |
-| AD | RGB bytes | h3, SleepMainFragment |
-| AE | light byte | j3 |
-| AB | delayed power-off raw value LE16 | T1, LightSettingServer |
-| 5F | signed temperature byte, icon byte | r1, WeatherModel.sendTemp |
-| 2B | raw 0/1 flag | q3 |
+| Opcode | Payload |
+| --- | --- |
+| 75 | name byte length, UTF-8 name |
+| 1F | 00 query or 01 index enabled mode hour minute week RGB |
+| 8A | 00 query or 01 startup channel |
+| B2 / B3 | energy flag / query |
+| AB / AC | raw delayed power-off LE16 / query |
+| BB | 00 00 query or 01 startup voice volume |
+| 42 / 43 | alarm query / ten-byte alarm record |
+| 79 | sleep mode 0/1; FF query |
+| 41 / 40 | sleep scene / minutes followed by scene |
+| A2 | sleep scene query |
+| AD / AE | sleep RGB / light level |
+| A3 / A5 | sleep/alarm preview: enabled, scene, volume |
+| A4 / A6 | sleep/alarm preview volume |
+| 82 | custom alarm voice action (0 record, 1 play, 2 stop), index |
 
-WeatherUtils.returnType maps icons 01,02,03,04,09,10,11,13,50 to
-1..9 with suffix d and 10..18 with suffix n. Temperature is sent as a
-signed byte; confirm display-unit configuration before use. Raw SD
-position, sleep level, power timer and mode limits require firmware tests.
-Scoreboard range 0..999 and countdown 0..59 each are SDK constraints
-matching the app UI. SD listing opcode 07 returns multiple records and
-is not exposed by the single-response client.
+Alarm records: index, enabled, hour, minute, week mask, mode, trigger mode, frequency remainder modulo 100, frequency quotient divided by 100, volume. The frequency is base-100, not binary LE16. Alarm query expects ten records (100 bytes). Week bits 0..6 map Sunday through Saturday. Power query expects nine eight-byte records: enabled, mode, hour, minute, week mask, RGB.
 
+Sleep scene: mode, enabled (FF/00), base-100 frequency, volume, RGB, light. Sleep readback adds duration at the beginning.
 
-## Alarm and SD response structures (build 650)
+## Events, weather, notifications and tools
 
-Alarm: CmdManager.y0 and AlarmViewModel.a construct ten-byte records:
-index, enabled, hour, minute, week_mask, mode, trigger_mode,
-frequency_tenths modulo 100, frequency_tenths divided by 100, volume.
-These last frequency bytes are base-100, NOT little-endian binary.
-AlarmViewModel.c/e map week bits 0=Sunday, 1=Monday through 6=Saturday.
-p175r2/b.java a() parses ten records on NewMode (three on OldMode).
-SDK validates write bounds but keeps raw mode and trigger values because
-sound/animation mapping may vary by model. Frequency fields do not imply
-DitooMic FM hardware. Custom alarm GIF/audio uploads are not implemented.
+| Opcode | Payload |
+| --- | --- |
+| 53 / 54 | celebration list query / index enabled month day hour minute GIF flag, 32-byte padded UTF-16BE title |
+| 5D | year LE16, month day hour minute, point count, temperature/icon pairs, three zeros |
+| 5E / 73 | five raw flags, interval LE16 / weather configuration query |
+| 5F | signed temperature, weather icon |
+| 2B | temperature flag; FF query |
+| 50 | notification type, UTF-8 byte length, text; single-byte icon preview |
+| 84 | notification reset |
+| 71 | tool ID (0 stopwatch, 1 scoreboard, 2 noise, 3 countdown) |
+| 72 | 00 action (stop/start/reset = 0/1/2); 01 enabled red LE16 blue LE16; 02 on/off (1/2); 03 enabled minutes seconds |
+| A0 | enabled, game index |
+| 17 / 21 | key down/up (left/right/up/down/switch = 1..5) |
 
-SD list: CmdManager.q0(start,end) sends opcode 07 plus inclusive start and
-end LE16. u.java h() decodes count (7D, LE16), item (07), and completion
-(14). SdModel.q parses each record after the ACK header: ID LE16,
-title byte length LE16, UTF-16BE title. SDK reads one page of up to 128 items,
-requires completion and all requested IDs, and does not expose partial
-pages as success. No retry or physical validation yet.
+Celebration listing expects ten indexed 39-byte records. Weather icons 01,02,03,04,09,10,11,13,50 map to 1..9 for day and 10..18 for night. Notification text is capped at 128 UTF-8 bytes. The device-specific interpretation of many scene IDs, timing units and other raw values remains unverified.
 
-Notifications: CmdManager.W and DivoomNotificationListenerService build
-opcode 50 with type byte, UTF-8 length byte and text. H.z only logs bytes.
-The app truncates to 128 bytes; SDK instead rejects oversize input to
-avoid splitting a character. Type/icon ID semantics remain raw; no
-automatic notification listener. Planner 57 00 queries enabled state; 57 01 disables it (CmdManager.W0, PlannerMainFragment). Earlier slot-query interpretation was incorrect. Firmware query 97 00 uses CmdManager.B; reply untyped.
+## Verification
+
+Offline packet-vector tests validate SDK encoding and parsing, not firmware behavior. Record model, firmware, exact requests and observed responses during physical-device testing. See [TESTING.md](TESTING.md).

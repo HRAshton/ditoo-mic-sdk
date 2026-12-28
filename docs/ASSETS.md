@@ -1,44 +1,61 @@
-# Experimental native asset transfers
+# Display and assets
 
-The original app calls p057f4/h.java g() for both ordinary and stored pixel
-data, delegating to native NDKMain.pixelEncode. The independently documented
-AA palette encoding is a candidate output, not a proven native match for
-persistent assets. --encoded accepts an already native-encoded binary blob.
-The SDK can encode existing GIF/PNG files; video conversion is external.
+The device display is 16×16 RGB pixels. PixelFrame holds 256 row-major RGB triples and a duration in milliseconds. The optional Pillow loader supports PNG, GIF, WebP and other formats supported by Pillow. It composites transparency over black. With --resize, images are fitted within 16×16 using nearest-neighbor scaling and centered on a black canvas.
 
-All live uploads require --experimental, or allow_experimental=True in
-Python. Dry-run never opens Bluetooth. Stored writes can replace entire
-channel contents. Android's channel inventory is phone-local, so there is
-no verified device endpoint for listing/restoring individual stored assets.
+## Temporary display
 
-Commands:
+```sh
+ditoo solid ff0000
+ditoo image icon.png
+ditoo animation loop.gif --resize
+ditoo clock
+```
 
-    ditoo --dry-run animation-save animation.gif --slot 0
-    ditoo animation-save animation.gif --slot 0 --experimental
-    ditoo slot-select 0
-    ditoo --dry-run asset-set icon.png --kind notification --index 0
-    ditoo --dry-run boot-asset startup.gif --enabled 1
-    ditoo --dry-run planner-set icon.png --count 1 --index 0 --start-hour 7 --start-minute 0 --end-hour 8 --end-minute 0 --voice 0 --play-mode 0 --week-mask 127
+Transient animation uploads accept 2–255 frames and up to 51,200 encoded bytes. Each frame duration is 1–65,535 ms. These are SDK limits, not measured firmware capacity.
 
-All accept --encoded for a vendor-encoded blob; --resize for image loading.
-The planner command sends one record; all records should be supplied with
-consistent count and indexes. Readback is enabled state only.
+## Persistent animation slots (experimental)
 
-## Protocol evidence
+Use an expendable slot. Uploading replaces channel contents; individual stored assets cannot be listed or restored reliably by the SDK.
 
-LightMakeNewModel.r/y starts 8C 00 (length LE32, slot), sends 8C 01
-(length LE32, chunk index LE16, up to 256 bytes) and 8C 02 finish.
-u.java h() posts B1 ACK event to initiate upload and handles 8C 01
-with requested LE16 resend index. SDK waits for initialization, accepts
-B1 or matching 8C 00 reply, handles bounded requested resends and reports
-transfer-sent after a quiet timeout. The app updates its local database
-without a proven completion ACK. No persistent-save verification is
-claimed; 512,000 bytes is an SDK resource limit, not firmware capacity.
+```sh
+ditoo --dry-run animation-save loop.gif --slot 0
+ditoo animation-save loop.gif --slot 0 --experimental
+ditoo slot-select 0
+```
 
-CmdManager.O2 and h.o(true), h.s(false) produce 56 planner:
-count,index,start hour/minute,end hour/minute,0,voice,play mode,week mask,
-data length LE16 and native encoded pixel bytes. Notification 3C follows
-type index (skip reserved 8), length LE16, encoded data (CmdManager.Y).
-Alarm 51, celebration 55, rhythm B7 and boot 52 use default 16x16 framing:
-index or enabled byte, total length LE16, chunk index U8, <=200 data bytes.
-These paths need physical testing and do not imply verified asset storage.
+The candidate pixel encoding for stored content has not been verified on hardware. --encoded accepts an already device-encoded binary file instead of an image. The SDK limits persistent data to 512,000 bytes; actual storage capacity is unknown. The upload path supports up to 10,000 input image frames within that byte limit.
+
+`transfer-sent` and `saved_verified: false` mean the host sent the transfer and handled observed resend requests. They do not establish successful storage. Verify by selecting the slot and power cycling. `slot-clear SLOT` erases that channel.
+
+For offline inspection of an already encoded blob:
+
+```sh
+ditoo slot-preview pixels.bin --slot 0
+```
+
+## Other stored assets (experimental)
+
+| Command | Required arguments |
+| --- | --- |
+| asset-set PATH | --kind alarm, notification, celebration or visualizer; --index N |
+| boot-asset PATH | --enabled 0/1 |
+| planner-set PATH | --count N --index N --start-hour H --start-minute M --end-hour H --end-minute M --voice 0/1 --play-mode N --week-mask N |
+
+These commands also accept --encoded and --resize. Live transfers require --experimental. Planner-set sends one record; supply consistent count and indexes for the complete schedule. Planner-get reads only enabled state.
+
+```sh
+ditoo --dry-run asset-set icon.png --kind notification --index 0
+ditoo --dry-run planner-set icon.png --count 1 --index 0 --start-hour 7 --start-minute 0 --end-hour 8 --end-minute 0 --voice 0 --play-mode 0 --week-mask 127
+```
+
+## LED text and fonts
+
+```sh
+ditoo led-text "Hello"
+ditoo led-speed 3
+ditoo --dry-run led-font-text A --glyphs glyphs.json
+```
+
+Custom font uploads require --experimental for live writes. Supply a JSON object keyed by decimal UTF-16 code unit, with 32-byte hex glyph values representing sixteen little-endian 16-bit columns. Every text unit must have a glyph. Built-in font coverage is device-dependent.
+
+See [PROTOCOL.md](PROTOCOL.md) for packet formats and [TESTING.md](TESTING.md) for hardware verification.

@@ -37,7 +37,7 @@ COMMANDS = {
     "animation": {"description": "Play a GIF or other multi-frame image", "effect": "write"},
     "solid": {"description": "Show a solid RGB color", "effect": "write"},
     "clock": {"description": "Return to clock channel", "effect": "write"},
-    "slot-preview": {"description": "Preview APK 0x8C envelope for vendor-encoded blob", "effect": "offline"},
+    "slot-preview": {"description": "Preview 0x8C envelope for vendor-encoded blob", "effect": "offline"},
     "alarm-get": {"description": "Read alarm data (raw)", "effect": "read"},
     "power-off-get": {"description": "Read auto-power-off data (raw)", "effect": "read"},
     "sleep-get": {"description": "Read sleep control mode (raw)", "effect": "read"},

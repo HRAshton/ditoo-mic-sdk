@@ -1,4 +1,4 @@
-"""Experimental persistent slot transfer based on the Android 8C protocol."""
+"""Experimental persistent slot transfer using the 8C protocol."""
 from time import monotonic, sleep
 from .packets import slot_upload_packets
 from .pixels import MAX_SLOT_BYTES
@@ -21,8 +21,7 @@ def upload_slot(session: ProtocolSession, encoded: bytes, slot: int, *, allow_ex
 
     session.send(frames[0])
     deadline = monotonic() + session.timeout
-    # APK B1 ACK posts the event starting custom uploads. A matching
-    # 8C start reply is also accepted if a firmware returns one.
+    # A B1 ACK initiates the transfer; accept a matching 8C start reply too.
     while monotonic() < deadline:
         reply = read_reply()
         if reply is None or reply.opcode != 4 or len(reply.payload) < 2:
@@ -40,7 +39,7 @@ def upload_slot(session: ProtocolSession, encoded: bytes, slot: int, *, allow_ex
         session.send(frame)
         sleep(.02)
     session.send(frames[-1])
-    # No reliable completion ACK is identified by the app. Handle only
+    # No reliable completion ACK is established. Handle only
     # explicit resend requests, then return an unverified transfer result.
     retries = {}
     deadline = monotonic() + max(session.timeout, 1) * 3
