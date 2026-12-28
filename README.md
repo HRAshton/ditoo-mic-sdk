@@ -1,6 +1,6 @@
 # DitooMic SDK
 
-Unofficial, dependency-free Python 3.11+ library and JSON CLI for Divoom DitooMic / DitooMic5. BSD-2-Clause. This is an early protocol implementation, not a hardware-certified release.
+Unofficial, Python 3.11+ (no mandatory third-party dependencies) library and JSON CLI for Divoom DitooMic / DitooMic5. BSD-2-Clause. This is an early protocol implementation, not a hardware-certified release.
 
 ## Install
 
@@ -37,7 +37,7 @@ ditoo brightness 35
 ditoo time-set 2026-12-28T12:30:00
 ```
 
-Native socket support is platform-dependent. macOS, Windows, Android, BLE and automatic discovery are not implemented/validated here. Use the transport interface to add them. Audio streaming is not implemented.
+Native socket support is platform-dependent. Windows can use the optional serial backend below. macOS, Android, BLE and automatic Bluetooth discovery are not implemented. Audio streaming is not implemented.
 
 ## Python library
 
@@ -65,8 +65,10 @@ The setter sends all karaoke fields. Read the current state before changing one 
 | Frame codec, incremental parser, CLI dry-run | Implemented, offline tests included |
 | Wireless mic query; karaoke get/set; recording/playback | APK-derived implementation; hardware verification pending |
 | Volume, brightness, clock, playback, display status | Shared APK command builders; hardware verification pending |
-| Pixel art, animations, clock faces, alarms, weather, games, SD music library, lighting | Planned; payload/transfer validation pending |
-| MCP server, discovery, macOS/Windows backends, standalone binaries | Planned |
+| Pixel art, GIF animation, clock channel | Implemented; independent hardware-tested protocol, SDK hardware validation pending |
+| Alarm, auto-power-off, sleep state | Raw queries implemented; response schemas unverified |
+| Persistent animation slots | Offline 0x8C packet construction only |
+| Windows COM port | Optional pyserial backend; hardware validation pending |
 
 Recording requires microSD according to the Android UI. Obtain consent before recording, and never enable recording or streaming automatically. Atmosphere sound effects in the official app are phone-side playback, not a firmware command.
 
@@ -74,8 +76,6 @@ Recording requires microSD according to the Android UI. Obtain consent before re
 
 - [CLI and agent integration](docs/CLI.md)
 - [Wire protocol and source provenance](docs/PROTOCOL.md)
-- [Implementation roadmap and hardware checklist](docs/ROADMAP.md)
-- [Agent development rules](AGENTS.md)
 
 ## Development
 
@@ -85,3 +85,52 @@ python -m unittest discover -s tests -v
 ```
 
 No Bluetooth hardware is needed by the unit tests. This repo contains original Python code and protocol notes, not the vendor APK, decompiled Java, assets or firmware.
+
+## Windows (PowerShell)
+
+Pair DitooMic in Windows Bluetooth settings. In More Bluetooth settings / COM Ports,
+add an **outgoing** port for the device's Serial Port service if available.
+Install the serial extra and list the ports:
+
+```powershell
+py -m pip install -e ".[all]"
+ditoo ports
+ditoo --port COM5 display-status
+$env:DITOO_PORT = "COM5"
+ditoo mic-status
+```
+
+COM5 is an example, not a fixed address. If the firmware does not expose SPP
+to Windows as a COM port, this backend cannot connect. A port existing is
+not proof that it reaches display firmware; verify with display-status.
+Close the official phone app/disconnect its Bluetooth if queries time out.
+No Windows hardware test has been performed.
+
+## Display and GIFs
+
+```sh
+pip install -e ".[images]"
+ditoo --dry-run solid ff8800
+ditoo solid ff8800
+ditoo image sprite.png
+ditoo animation animation.gif --resize
+ditoo clock
+```
+
+Image input is 16x16 by default; resize fits inside 16x16 using nearest-neighbor,
+with black padding. Transparent pixels are composited on black. GIF delays
+are retained. The display commands switch to design mode and wait 1.5 seconds
+before sending. Animations loop on the device. The transient display path
+does not claim an acknowledgement or write a persistent custom slot.
+
+```python
+from ditoo_mic import Client, SerialTransport, PixelFrame
+with Client(SerialTransport("COM5")) as device:
+    device.show_animation([PixelFrame.solid((255, 0, 0), 300),
+                           PixelFrame.solid((0, 0, 255), 300)])
+```
+
+For agent integration, use subprocess argv, capabilities, dry-run, explicit
+device selection and JSON. Obtain consent before recording or enabling streaming.
+Never treat a transport write as a confirmed device action. The CLI does not
+require MCP. 

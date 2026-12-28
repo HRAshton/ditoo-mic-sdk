@@ -1,10 +1,11 @@
 """Synchronous, single-owner device session. No background threads."""
 from collections import deque
 from datetime import datetime
-from time import monotonic
+from time import monotonic, sleep
 from .commands import Command, KaraokeConfig, RecordAction, clock, extended, level, record
 from .protocol import Frame, FrameReader, ProtocolError
 from .transport import Transport
+from .display import PixelFrame, image_packet, animation_packets, design_mode, clock_mode
 
 
 class Client:
@@ -93,3 +94,39 @@ class Client:
 
     def set_time(self, when: datetime) -> None:
         self.send(clock(when))
+
+
+    def show_clock(self):
+        self.send(clock_mode())
+
+    def show_image(self, frame: PixelFrame, *, switch=True):
+        self.show_packets([image_packet(frame)], switch=switch)
+
+    def show_animation(self, frames, *, switch=True):
+        self.show_packets(animation_packets(frames), switch=switch)
+
+    def show_packets(self, frames, *, switch=True):
+        if not frames or any(f.opcode not in (0x44, 0x49) for f in frames):
+            raise ValueError("expected transient display packets")
+        if switch:
+            self.send(design_mode())
+            sleep(1.5)
+        for i, frame in enumerate(frames):
+            if i:
+                sleep(0.03)
+            self.send(frame)
+
+    def get_display_status(self):
+        data = self.request(Frame(Command.GET_DISPLAY_MODE))
+        if len(data) < 7:
+            raise ProtocolError("display response too short")
+        return {"mode": data[0], "brightness": data[6], "raw_hex": data.hex(" ")}
+
+    def get_alarm(self):
+        return self.request(Frame(0x42))
+
+    def get_auto_power_off(self):
+        return self.request(Frame(0xAC))
+
+    def get_sleep_mode(self):
+        return self.request(Frame(0x79, bytes([255])))

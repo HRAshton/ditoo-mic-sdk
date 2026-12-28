@@ -2,7 +2,9 @@
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode
 from .protocol import Frame, ProtocolError, encode, decode
-from .transport import RFCOMMTransport, Transport
+from .transport import RFCOMMTransport, SerialTransport, Transport
 
 __all__ = ["Client", "Command", "KaraokeConfig", "RecordAction", "VoiceMode",
-           "Frame", "ProtocolError", "encode", "decode", "RFCOMMTransport", "Transport"]
+           "Frame", "ProtocolError", "encode", "decode", "RFCOMMTransport", "SerialTransport", "Transport", "PixelFrame", "image_packet", "animation_packets"]
+
+from .display import PixelFrame, image_packet, animation_packets
