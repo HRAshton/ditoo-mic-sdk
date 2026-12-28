@@ -87,7 +87,16 @@ def connection(address, timeout):
 @contextmanager
 def serve_endpoint(address, handler):
     if not isinstance(address, str):
-        with ThreadingHTTPServer(address, handler) as server:
+        class LocalTCPServer(ThreadingHTTPServer):
+            allow_reuse_address = os.name != "nt"
+            allow_reuse_port = False
+
+            def server_bind(self):
+                if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                super().server_bind()
+
+        with LocalTCPServer(address, handler) as server:
             yield server
         return
     import fcntl

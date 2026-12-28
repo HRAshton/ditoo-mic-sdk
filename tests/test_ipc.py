@@ -21,14 +21,14 @@ class IPCTests(unittest.TestCase):
             os.environ.pop("DITOO_SERVER_PORT", None)
             if os.name == "nt":
                 os.environ["DITOO_SERVER_PORT"] = "0"  # let the actual daemon choose a free port
-            with tempfile.TemporaryFile(mode="w+b") as logs:
+            log_path = Path(directory) / "daemon.log"
+            with log_path.open("wb") as logs:
                 child = subprocess.Popen([sys.executable, "-m", "ditoo_mic", "--serve-internal"],
                                          stdout=logs, stderr=logs)
                 try:
                     deadline = time.monotonic() + 15
                     while True:
-                        logs.seek(0)
-                        output = logs.read().decode(errors="replace")
+                        output = log_path.read_text(encoding="utf-8", errors="replace")
                         if "READY " in output:
                             break
                         if time.monotonic() >= deadline or child.poll() is not None:
@@ -69,11 +69,28 @@ class IPCTests(unittest.TestCase):
                     finally:
                         conn.close()
 
+                    # A correctly authenticated but expired destructive request
+                    # must fail and leave the daemon alive.
+                    conn=connection(endpoint(),2)
+                    try:
+                        nonce=secrets.token_hex(32)
+                        conn.request("GET","/challenge",headers={"X-Ditoo-Nonce":nonce})
+                        challenge=json.loads(conn.getresponse().read())
+                        body=json.dumps({"op":"shutdown","deadline":time.monotonic()-1}).encode()
+                        proof=signature(token(),"request",nonce,challenge["nonce"],body)
+                        conn.request("POST","/rpc",body,{"X-Ditoo-Proof":proof})
+                        response=conn.getresponse()
+                        raw=response.read()
+                        self.assertEqual(response.getheader("X-Ditoo-Proof"),
+                            signature(token(),"response",nonce,challenge["nonce"],raw))
+                        self.assertEqual(json.loads(raw)["type"],"TimeoutError")
+                    finally:
+                        conn.close()
+                    self.assertEqual(rpc("ping")["status"],"running")
                     self.assertEqual(rpc("shutdown")["status"], "stopped")
                     self.assertEqual(child.wait(timeout=5), 0)
                 except Exception as exc:
-                    logs.seek(0)
-                    self.fail(f"{exc}\ndaemon exit={child.poll()}; logs:\n{logs.read().decode(errors='replace')}")
+                    self.fail(f"{exc}\ndaemon exit={child.poll()}; logs:\n{log_path.read_text(encoding='utf-8', errors='replace')}")
                 finally:
                     if child.poll() is None:
                         child.terminate()
