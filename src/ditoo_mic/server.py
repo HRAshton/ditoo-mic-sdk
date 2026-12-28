@@ -215,7 +215,7 @@ class Manager:
             except (OSError, ValueError):
                 self.close(d.id)
                 raise
-        if op not in ("request", "send", "display", "sd-list"):
+        if op not in ("request", "send", "display", "sd-list", "slot-upload", "asset-upload"):
             raise ValueError("unknown server operation")
         try:
             client = self.session(d, timeout)
@@ -223,6 +223,18 @@ class Manager:
                 # Barrier for prior writes before any next device operation.
                 client.get_display_status()
                 self.dirty.discard(d.id)
+            if op == "slot-upload":
+                result = client.save_encoded_animation(bytes.fromhex(p["encoded"]),p["slot"],
+                            allow_experimental=p.get("allow_experimental") is True)
+                self.dirty.add(d.id)
+                self.event("slot-upload",d.id,chunks=result["chunks"])
+                return result
+            if op == "asset-upload":
+                result = client.send_assets([decode(bytes.fromhex(h)) for h in p["packets"]],
+                            allow_experimental=p.get("allow_experimental") is True)
+                self.dirty.add(d.id)
+                self.event("asset-upload",d.id,packets=len(p["packets"]))
+                return result
             if op == "sd-list":
                 result = client.list_sd(p.get("start", 0), p.get("limit", 100))
                 self.event("sd-list", d.id, count=len(result["tracks"]))
@@ -340,3 +352,12 @@ class RemoteClient(Client):
 
     def list_sd(self, start=0, limit=100):
         return self.call("sd-list", start=start, limit=limit)
+
+
+    def save_encoded_animation(self,encoded,slot,*,allow_experimental=False):
+        return self.call("slot-upload",encoded=encoded.hex(),slot=slot,
+                         allow_experimental=allow_experimental)
+
+    def send_assets(self,frames,*,allow_experimental=False):
+        return self.call("asset-upload",packets=[f.encode().hex() for f in frames],
+                         allow_experimental=allow_experimental)

@@ -67,7 +67,7 @@ The setter sends all karaoke fields. Read the current state before changing one 
 | Volume, brightness, clock, playback, display status | Shared APK command builders; hardware verification pending |
 | Pixel art, GIF animation, clock channel | Implemented; independent hardware-tested protocol, SDK hardware validation pending |
 | Alarm, auto-power-off, sleep state | Raw queries implemented; response schemas unverified |
-| Persistent animation slots | Offline 0x8C packet construction only |
+| Persistent animation slots | Experimental live transfer and slot management |
 | Windows COM port | Optional pyserial backend; hardware validation pending |
 
 Recording requires microSD according to the Android UI. Obtain consent before recording, and never enable recording or streaming automatically. Atmosphere sound effects in the official app are phone-side playback, not a firmware command.
@@ -187,7 +187,7 @@ To build a standalone executable on your target OS:
 Output: dist/ditoo (or dist/ditoo.exe on Windows). Build and test on each
 target OS; prebuilt binaries are not published.
 
-Native macOS transport, live persistent slot transfers and planner writes remain unsupported. Alarm records, paginated SD listing, explicit notifications and raw planner queries are available. The SDK does
+Native macOS transport remains unsupported. Persistent and planner asset writes are experimental. The SDK does
 not claim hardware support for undocumented commands.
 
 
@@ -272,7 +272,7 @@ ditoo alarm-get
 ditoo --dry-run alarm-set 0 1 7 30 127 2 0 0 50
 ditoo sd-list --start 0 --limit 100
 ditoo --dry-run notify 1 "Hello"
-ditoo planner-get 0
+ditoo planner-get
 ditoo firmware-get
 ```
 
@@ -281,3 +281,18 @@ raw mode, trigger and frequency fields when changing a time. No FM capability
 is implied. SD listing returns a count, tracks and next_start for pagination.
 Notifications are explicit text sends with a caller-supplied type code; the
 SDK does not monitor notifications or private messages. See protocol docs.
+
+## Device parity (v0.5)
+
+See [device settings](docs/SETTINGS.md) and [asset transfer](docs/ASSETS.md).
+
+```sh
+ditoo display-settings
+ditoo --dry-run clock-set 0 255 255 255 0 1 0 1 1
+ditoo --dry-run light-set 255 0 0 50 0 1
+ditoo --dry-run animation-save animation.gif --slot 0
+ditoo animation-save animation.gif --slot 0 --experimental
+ditoo slot-select 0
+```
+
+Persistent writes can overwrite the entire selected channel. Use an expendable slot. Transfer-sent does not mean a verified save. The app native encoding, ACK behavior and capacity still need device tests.
