@@ -216,7 +216,7 @@ class Client:
         if allow_experimental is not True:
             raise ValueError("asset writes require allow_experimental=True")
         frames=list(frames)
-        if not frames or len(frames)>256 or any(f.opcode not in (0x51,0x52,0x55,0x56,0x3C,0xB7) for f in frames):
+        if not frames or len(frames)>256 or any(f.opcode not in (0x51,0x52,0x55,0x56,0x3C,0xB7,0x7C,0x86,0x6E) for f in frames):
             raise ValueError("unsupported asset sequence")
         for frame in frames:
             self.send(frame)
@@ -252,3 +252,20 @@ class Client:
     def get_sleep_scene(self):
         from .settings import decode_sleep
         return decode_sleep(self.request(Frame(0xA2)))
+
+    def show_led_text(self,text,glyphs,*,speed=3,allow_experimental=False):
+        from .led import led_font_packets
+        return self.send_assets(led_font_packets(text,glyphs,speed),
+                                allow_experimental=allow_experimental)
+
+    def recording_state(self):
+        data=self.recording(RecordAction.STATUS)
+        if not data:
+            raise ProtocolError("missing recording state")
+        return {"code":data[0],"state":{1:"recording",2:"playing",3:"idle"}.get(data[0],"unknown")}
+
+    def mic_state(self):
+        data=self.get_mic_status()
+        if not data:
+            raise ProtocolError("missing microphone status")
+        return {"code":data[0],"warning":data[0]==0}

@@ -16,6 +16,7 @@ from dataclasses import asdict
 from .alarms import decode_alarms
 from .settings import display_settings, decode_power, decode_sleep
 from .assets import planner_asset, indexed_asset, boot_asset
+from .led import led_font_packets
 from .display import encode_slot_animation, MAX_SLOT_BYTES
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode, clock, extended, level, record
@@ -41,6 +42,7 @@ MANAGEMENT = {
     "radio": "Optional host-side internet radio via mpv",
 }
 COMMANDS = {
+    "led-font-text": {"description":"Experimental LED text and caller-supplied font upload","effect":"write"},
     "display-settings": {"description":"Read full display configuration","effect":"read"},
     "celebration-list": {"description":"Read all ten celebration slots","effect":"read"},
     "animation-save": {"description":"Experimental persistent animation transfer","effect":"write"},
@@ -135,6 +137,11 @@ def parser():
                 for key in ("count","index","start-hour","start-minute","end-hour","end-minute","play-mode","week-mask"):
                     s.add_argument("--"+key,type=int,required=True)
                 s.add_argument("--voice",type=int,choices=[0,1],required=True)
+        elif name == "led-font-text":
+            s.add_argument("text")
+            s.add_argument("--glyphs",required=True,help="JSON mapping decimal UTF-16 unit to 32-byte hex glyph")
+            s.add_argument("--speed",type=int,default=3)
+            s.add_argument("--experimental",action="store_true")
         elif name == "sd-list":
             s.add_argument("--start", type=int, default=0)
             s.add_argument("--limit", type=int, default=100)
@@ -349,6 +356,21 @@ def main(argv=None):
                         if a.command=="animation-save" else client.send_assets(packets,allow_experimental=True))
             emit({"ok":True,**result,"experimental":True})
             return 0
+        if a.command == "led-font-text":
+            if not a.dry_run and not a.experimental:
+                raise ValueError("live font upload requires --experimental")
+            raw=json.loads(Path(a.glyphs).read_text(encoding="utf-8"))
+            if not isinstance(raw,dict):
+                raise ValueError("glyphs must be a JSON object")
+            glyphs={int(k):bytes.fromhex(v) for k,v in raw.items()}
+            packets=led_font_packets(a.text,glyphs,a.speed)
+            if a.dry_run:
+                emit({"ok":True,"status":"dry-run","packets_hex":[p.encode().hex(" ") for p in packets]})
+                return 0
+            with session(a) as client:
+                result=client.send_assets(packets,allow_experimental=True)
+            emit({"ok":True,**result,"experimental":True})
+            return 0
         if a.command == "slot-preview":
             path = Path(a.path)
             if path.stat().st_size > 256 * 65536:
@@ -383,6 +405,12 @@ def main(argv=None):
                 out.update(status="response", response_hex=data.hex(" "))
                 if a.command == "display-status" and len(data) >= 7:
                     out["data"] = {"mode": data[0], "brightness": data[6]}
+                elif a.command == "karaoke-get":
+                    out["data"] = asdict(KaraokeConfig.from_response(data))
+                elif a.command == "mic-status" and data:
+                    out["data"] = {"code":data[0],"warning":data[0]==0}
+                elif a.command == "record" and data:
+                    out["data"] = {"code":data[0],"state":{1:"recording",2:"playing",3:"idle"}.get(data[0],"unknown")}
                 elif a.command == "display-settings":
                     out["data"] = display_settings(data)
                 elif a.command == "sleep-scene-get":
