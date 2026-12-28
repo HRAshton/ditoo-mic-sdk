@@ -4,6 +4,11 @@ import json
 import os
 import sys
 from pathlib import Path
+from time import monotonic, sleep
+from .devices import Registry
+from .server import RemoteClient, ensure_server, rpc, serve, ServerUnavailable
+from .diagnostics import doctor, offline_test, hardware_test
+from .radio import validate_url
 from .features import FEATURES, build_feature
 from .discovery import paired_devices, spp_channels
 from datetime import datetime
@@ -13,6 +18,23 @@ from .protocol import Frame, ProtocolError
 from .transport import RFCOMMTransport, SerialTransport, serial_ports
 from .display import load_image, image_packet, animation_packets, design_mode, clock_mode, slot_upload_packets, PixelFrame
 
+MANAGEMENT = {
+    "devices": "List paired/registered devices and cached state",
+    "connect": "Connect, probe and register a device",
+    "disconnect": "Close a cached device connection",
+    "reconnect": "Close and reopen a connection",
+    "forget": "Remove a registered device and its aliases",
+    "alias": "Assign a local alias to a registered device",
+    "get-state": "Read cached connection state",
+    "wait-for-device": "Wait for a responding device",
+    "start-server": "Start local server",
+    "kill-server": "Stop local server and close connections",
+    "logcat": "Read recent server event metadata",
+    "version": "Print SDK version",
+    "doctor": "Inspect platform dependencies; optionally probe hardware",
+    "test": "Offline or opt-in hardware checks",
+    "radio": "Optional host-side internet radio via mpv",
+}
 COMMANDS = {
     "discover": {"description": "List paired Linux Bluetooth devices", "effect": "offline"},
     "sdp": {"description": "Resolve Linux SPP channels by address", "effect": "read"},
@@ -44,6 +66,7 @@ COMMANDS = {
 
 
 COMMANDS.update({name: spec.schema() for name, spec in FEATURES.items()})
+COMMANDS.update({name: {"description": desc, "effect": "management"} for name, desc in MANAGEMENT.items()})
 
 
 class Parser(argparse.ArgumentParser):
@@ -55,14 +78,33 @@ def parser():
     p = Parser(prog="ditoo")
     p.add_argument("--address", default=os.getenv("DITOO_ADDRESS"))
     p.add_argument("--port", default=os.getenv("DITOO_PORT"), help="outgoing SPP serial port, e.g. COM5")
-    p.add_argument("--channel", type=int, default=1)
+    p.add_argument("--channel", type=int)
+    p.add_argument("-s", "--serial", dest="selector", help="MAC, COM port or saved alias")
+    p.add_argument("--no-server", action="store_true", help="use a direct device connection")
     p.add_argument("--timeout", type=float, default=5)
-    p.add_argument("--model", choices=["DitooMic", "DitooMic5"], default="DitooMic")
+    p.add_argument("--model", choices=["DitooMic", "DitooMic5"], default=None)
     p.add_argument("--dry-run", action="store_true", help="encode only; no Bluetooth")
     sub = p.add_subparsers(dest="command", required=True)
     for name, metadata in COMMANDS.items():
         s = sub.add_parser(name, help=metadata["description"])
-        if name in FEATURES:
+        if name in ("connect", "disconnect", "reconnect", "forget"):
+            s.add_argument("device", nargs="?")
+        elif name == "alias":
+            s.add_argument("alias_name")
+            s.add_argument("device")
+        elif name == "devices":
+            s.add_argument("-l", action="store_true", help="include device details (JSON always detailed)")
+        elif name == "wait-for-device":
+            s.add_argument("--wait", type=float, default=30)
+        elif name in ("doctor", "test"):
+            s.add_argument("--hardware", action="store_true")
+            if name == "test":
+                s.add_argument("--interactive", action="store_true")
+                s.add_argument("--feature", choices=["all", "display", "audio", "mic", "tools"], default="all")
+        elif name == "radio":
+            s.add_argument("action", choices=["play", "stop", "status"])
+            s.add_argument("url", nargs="?")
+        elif name in FEATURES:
             for arg in FEATURES[name].args:
                 s.add_argument(arg.name, type=arg.kind, choices=arg.choices or None)
         elif name == "sdp":
@@ -105,7 +147,7 @@ def build(a):
         return clock_mode(), False
     if name == "karaoke-set":
         return KaraokeConfig(bool(a.streaming), bool(a.original),
-                             bool(a.lower_background), VoiceMode(a.mode)).frame(a.model), False
+                             bool(a.lower_background), VoiceMode(a.mode)).frame(a.model or "DitooMic"), False
     if name == "record":
         action = RecordAction[a.action.upper().replace("-", "_")]
         return record(action), action == RecordAction.STATUS
@@ -122,19 +164,96 @@ def emit(value):
     print(json.dumps(value, sort_keys=True))
 
 
-def make_transport(a):
-    if a.port and a.address:
-        raise ValueError("choose either --port or --address, not both")
-    if a.port:
-        return SerialTransport(a.port, a.timeout)
-    if a.address:
-        return RFCOMMTransport(a.address, a.channel, a.timeout)
-    raise ValueError("--port, --address, DITOO_PORT or DITOO_ADDRESS required")
+def selection(a, device=None):
+    targets = [x for x in (device, a.selector, a.port, a.address) if x]
+    if len(targets) > 1:
+        raise ValueError("choose exactly one device selector")
+    return {"selector": targets[0] if targets else None, "model": a.model,
+            "channel": a.channel, "timeout": a.timeout}
+
+
+def session(a):
+    options = selection(a)
+    if a.no_server:
+        d = Registry().resolve(options["selector"], options["model"], options["channel"])
+        return Client(d.transport(a.timeout), model=d.model, timeout=a.timeout)
+    return RemoteClient(**options)
+
+
+def manage(a):
+    name = a.command
+    if name == "version":
+        from importlib.metadata import version
+        return {"version": version("ditoo-mic-sdk")}
+    if name in ("doctor", "test"):
+        if name == "test" and a.interactive and (not a.hardware or not sys.stdin.isatty()):
+            raise ValueError("--interactive requires --hardware and a terminal")
+        result = doctor() if name == "doctor" else {"checks": offline_test()}
+        if a.hardware:
+            if a.dry_run:
+                raise ValueError("hardware tests are incompatible with --dry-run")
+            with session(a) as client:
+                if name == "doctor":
+                    result["device"] = client.get_display_status()
+                    result["hardware_tested"] = True
+                else:
+                    result["checks"] += hardware_test(client, a.feature, a.interactive)
+        return result
+    if name == "radio":
+        if a.action == "play":
+            validate_url(a.url)
+        elif a.url is not None:
+            raise ValueError("URL only accepted for radio play")
+        if a.dry_run:
+            return {"status": "dry-run", "action": a.action, "routing": "host audio", "fm": False}
+    elif a.dry_run:
+        raise ValueError("server management does not support --dry-run")
+    if a.no_server:
+        raise ValueError("this command needs the local server")
+    if name == "kill-server":
+        try:
+            return rpc("shutdown")
+        except ServerUnavailable:
+            return {"status": "not-running"}
+    ensure_server()
+    if name == "start-server":
+        return rpc("ping")
+    if name == "devices":
+        return {"devices": rpc("devices")}
+    if name == "logcat":
+        return {"events": rpc("logs")}
+    if name == "radio":
+        return rpc("radio-" + a.action, url=a.url)
+    options = selection(a, getattr(a, "device", None))
+    if name == "alias":
+        return rpc("alias", alias=a.alias_name, **options)
+    if name == "get-state":
+        return rpc("state", **options)
+    if name == "wait-for-device":
+        if not 0 < a.wait <= 300:
+            raise ValueError("--wait must be 1..300 seconds")
+        deadline = monotonic() + a.wait
+        while True:
+            try:
+                return rpc("probe", **{**options, "timeout": min(a.timeout, max(.1, deadline - monotonic()))})
+            except OSError:
+                if monotonic() >= deadline:
+                    raise TimeoutError("no responding device before deadline")
+                sleep(min(.5, max(0, deadline - monotonic())))
+    return rpc(name, **options)
 
 
 def main(argv=None):
+    if (sys.argv[1:] if argv is None else argv) == ["--serve-internal"]:
+        serve()
+        return 0
     try:
         a = parser().parse_args(argv)
+        if a.command in MANAGEMENT:
+            result = manage(a)
+            failed = any(c["status"] == "fail" for c in result.get("checks", []))
+            emit({"ok": not failed, **result})
+            return 4 if failed else 0
         if a.command == "capabilities":
             emit({"ok": True, "schema_version": 1, "hardware_verified": False, "commands": COMMANDS})
             return 0
@@ -168,7 +287,7 @@ def main(argv=None):
             if a.dry_run:
                 emit({**out, "status": "dry-run"})
                 return 0
-            with Client(make_transport(a), model=a.model, timeout=a.timeout) as client:
+            with session(a) as client:
                 client.show_packets(packets)
             emit({**out, "status": "sent", "acknowledged": False})
             return 0
@@ -177,7 +296,7 @@ def main(argv=None):
         if a.dry_run:
             emit({**out, "status": "dry-run"})
             return 0
-        with Client(make_transport(a), model=a.model, timeout=a.timeout) as client:
+        with session(a) as client:
             if query:
                 data = client.request(frame)
                 out.update(status="response", response_hex=data.hex(" "))
@@ -186,6 +305,10 @@ def main(argv=None):
                 elif a.command == "volume-get" and data:
                     out["data"] = {"volume": data[0]}
             else:
+                if a.command == "karaoke-set":
+                    a.model = client.model
+                    frame, _ = build(a)
+                    out["packet_hex"] = frame.encode().hex(" ")
                 client.send(frame)
                 out.update(status="sent", acknowledged=False)
         emit(out)

@@ -29,8 +29,8 @@ DITOO_MODEL defaults to DitooMic; timeout defaults to 5 seconds.
 Tools: capabilities, display_status, mic_status, set_brightness, show_color,
 clock. Mutations default to dry_run=true. Live writes additionally require
 DITOO_MCP_ALLOW_WRITE=1, then dry_run=false. A send is not confirmation.
-Each tool opens/closes the connection; calls are serialized within one
-server. Do not run another CLI or phone session simultaneously.
+MCP uses the same local daemon and persistent device connection as the CLI.
+Calls are serialized by the daemon. Do not compete with the official phone app.
 
 No recording, arbitrary packets, filesystem access, cloud access or
 streaming tools are exposed. No persistent daemon is required. Integration

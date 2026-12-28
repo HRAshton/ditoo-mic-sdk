@@ -37,7 +37,7 @@ ditoo brightness 35
 ditoo time-set 2026-12-28T12:30:00
 ```
 
-Native socket support is platform-dependent. Windows can use the optional serial backend below. macOS, Android, BLE and automatic Bluetooth discovery are not implemented. Audio streaming is not implemented.
+Native socket support is platform-dependent. Windows can use the optional serial backend below. macOS native Bluetooth, Android and BLE are not implemented. Paired-device auto-selection is supported on Linux and for identified or registered Windows ports. Host-side internet radio is optional.
 
 ## Python library
 
@@ -56,7 +56,7 @@ with Client(RFCOMMTransport("AA:BB:CC:DD:EE:FF", channel=1)) as device:
     ))
 ```
 
-The setter sends all karaoke fields. Read the current state before changing one field, and read back afterward. Setters report a transport write only, not successful device execution. Use one client and one in-flight request. Reconnect after timeout or protocol errors.
+The setter sends all karaoke fields. Read the current state before changing one field, and read back afterward. Setters report a transport write only, not successful device execution. Use one client and one in-flight request. Reconnect after timeout or protocol errors. The CLI uses a shared local server by default; direct Python clients should not compete with it.
 
 ## Current scope
 
@@ -190,3 +190,77 @@ target OS; prebuilt binaries are not published.
 Native macOS transport, live persistent slot transfers, alarm setters, full SD
 listing, planner and notification transfer remain unsupported. The SDK does
 not claim hardware support for undocumented commands.
+
+
+## ADB-style workflow (v0.4)
+
+Pair in your OS first. The first live CLI command starts an authenticated
+localhost-only server and selects one recognized paired or registered DitooMic.
+Zero candidates fail; multiple candidates require explicit selection. The server
+probes display status before sending mutations and keeps the connection open.
+
+```sh
+ditoo devices -l
+ditoo brightness 35
+ditoo get-state
+ditoo logcat
+ditoo disconnect
+ditoo kill-server
+```
+
+On Windows, generic SPP COM names are not reliable identifiers. Register a
+working outgoing COM port once:
+
+```powershell
+ditoo connect COM5
+ditoo alias desk COM5
+ditoo -s desk solid ff8800
+ditoo wait-for-device
+```
+
+On Linux, use `ditoo connect AA:BB:CC:DD:EE:FF` or automatic paired-device
+selection. SDP must resolve one channel; specify `--channel N` if ambiguous.
+Set `--model DitooMic5` when a COM port cannot identify its model.
+Use `ditoo forget COM5` to remove local registration (not OS pairing).
+`--no-server` uses a direct connection; stop the server first if it owns
+the speaker. A disconnect retains registration, so the next command can reconnect.
+No WSL-specific bridge is included.
+
+```python
+from ditoo_mic import RemoteClient
+with RemoteClient("desk") as device:
+    print(device.get_display_status())
+    device.set_brightness(35)
+```
+
+## Diagnostics and testing
+
+```sh
+ditoo doctor
+ditoo test
+ditoo test --hardware --feature mic
+ditoo test --hardware --interactive --feature display
+```
+
+Hardware tests are opt-in; default tests are offline. Interactive display
+checks restore brightness and return to clock only when the original view
+was clock. Recording and streaming are never automatically tested.
+Redirect JSON stdout to a report file. See [hardware test guide](docs/TESTING.md).
+
+CI runs on opened/reopened/updated pull requests only, with cancellation of
+superseded runs. It never connects to a physical device.
+
+## Internet radio
+
+Install mpv separately and select DitooMic as the OS Bluetooth audio output.
+The SDK does not pair or reroute audio automatically.
+
+```sh
+ditoo radio play https://example.org/live-stream
+ditoo radio status
+ditoo radio stop
+```
+
+Replace the example URL with a real direct HTTP(S) station stream. This is
+host-side internet radio, not an FM tuner command. Native FM is not confirmed
+for DitooMic. The local server owns the mpv child and stops it on shutdown.

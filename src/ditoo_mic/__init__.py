@@ -12,3 +12,7 @@ from .display import PixelFrame, image_packet, animation_packets
 from .features import FEATURES, build_feature
 
 __all__ += ["FEATURES", "build_feature"]
+
+from .server import RemoteClient
+
+__all__ += ["RemoteClient"]

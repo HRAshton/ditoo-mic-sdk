@@ -4,10 +4,9 @@ No arbitrary packets, recording, streaming, file reads or network listener.
 Explicit environment configuration is required for live operations.
 """
 import os
-from .client import Client
+from .server import RemoteClient
 from .commands import Command, level
 from .protocol import Frame
-from .transport import RFCOMMTransport, SerialTransport
 from .features import FEATURES
 from .display import PixelFrame, design_mode, image_packet
 
@@ -18,9 +17,9 @@ def _client():
     if bool(address) == bool(port):
         raise ValueError("set exactly one of DITOO_ADDRESS or DITOO_PORT")
     timeout = float(os.getenv("DITOO_TIMEOUT", "5"))
-    transport = (SerialTransport(port, timeout) if port else
-                 RFCOMMTransport(address, int(os.getenv("DITOO_CHANNEL", "1")), timeout))
-    return Client(transport, model=os.getenv("DITOO_MODEL", "DitooMic"), timeout=timeout)
+    channel = os.getenv("DITOO_CHANNEL")
+    return RemoteClient(port or address, model=os.getenv("DITOO_MODEL"),
+                        channel=int(channel) if channel else None, timeout=timeout)
 
 
 def _write_enabled():

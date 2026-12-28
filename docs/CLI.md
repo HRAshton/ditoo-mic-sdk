@@ -1,12 +1,12 @@
-# CLI contract (v0.3)
+# CLI contract (v0.4)
 
 Usage: `ditoo [global options] COMMAND [arguments]`. Place global options before the command.
 
 | Option | Meaning |
 | --- | --- |
 | --address | Classic device MAC; defaults to DITOO_ADDRESS |
-| --port | Outgoing SPP COM port, defaults to DITOO_PORT; mutually exclusive with address |
-| --channel | RFCOMM channel, default 1 |
+| --port | Outgoing SPP COM port, defaults to DITOO_PORT; mutually exclusive with address/selector |
+| --channel | RFCOMM channel; if omitted, resolve with SDP |
 | --timeout | Socket timeout seconds, default 5 |
 | --model | DitooMic (default) or DitooMic5 |
 | --dry-run | Encode only; no device connection |
@@ -98,3 +98,44 @@ raw response is retained.
 
 Install via pipx or build a local binary as described in README. Optional
 MCP setup is in [MCP.md](MCP.md).
+
+
+## Device management and daemon
+
+Global flags: -s / --serial MAC|COM|alias, --no-server (direct connection).
+Explicit --address, --port, -s, and positional device selection are mutually
+exclusive; unset conflicting DITOO_ADDRESS/DITOO_PORT environment defaults.
+Model is discovered when possible, otherwise DitooMic. Explicit --model overrides.
+
+| Command | Arguments |
+| --- | --- |
+| devices | -l optional; JSON always detailed |
+| connect | optional device; probes and saves local registration |
+| disconnect | optional device; closes cached connection |
+| reconnect | optional device; closes/reopens |
+| forget | optional device; removes registration and aliases |
+| alias | NAME DEVICE |
+| get-state | cached connected/offline |
+| wait-for-device | --wait seconds (default 30) |
+| start-server / kill-server | none |
+| logcat | recent metadata, no raw packet/recording content |
+| version | package version |
+| doctor | --hardware optional |
+| test | --hardware, --interactive, --feature all/display/audio/mic/tools |
+| radio | play URL / stop / status |
+
+Live commands start the server automatically. Dry-run device operations remain
+offline and do not start it. The server binds 127.0.0.1 only, port 47653 by
+default (DITOO_SERVER_PORT can override). Authentication uses a per-user token
+in ~/.ditoo/server.token; do not share that file. DITOO_HOME can override
+the local data directory, which must be private. One server per port; no
+remote exposure or WSL bridge. Connections are serialized; failed writes
+are never retried automatically. Cached connected is not a live guarantee;
+use display-status or doctor --hardware to probe. A prior setter's ACK is
+drained with a read barrier before a subsequent query; firmware without
+ordered replies requires additional validation.
+
+The server logs opcode/action and timestamps, not raw payloads or stream URLs.
+The CLI keeps JSON stdout; interactive prompts go to stderr. Hardware test
+failures return exit 4. Radio status indicates the player process is running,
+not that audio is audible. Radio needs mpv on the host PATH at server startup.
