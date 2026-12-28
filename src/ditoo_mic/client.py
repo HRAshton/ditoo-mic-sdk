@@ -18,11 +18,15 @@ class Client:
         self.timeout = timeout
         self.reader = FrameReader()
         self.pending: deque[Frame] = deque()
+        self._dirty_opcodes: set[int] = set()
+        self._failed = False
 
     def __enter__(self) -> "Client":
         self.reader = FrameReader()
         self.pending.clear()
         self.transport.connect()
+        self._dirty_opcodes.clear()
+        self._failed = False
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -30,7 +34,39 @@ class Client:
 
     def send(self, frame: Frame) -> None:
         """Write request bytes. Does not claim hardware acknowledgement."""
-        self.transport.send(frame.encode())
+        # A write may leave an ACK on the wire even when it returns no data.
+        self._dirty_opcodes.add(frame.opcode)
+        self._write(frame)
+
+    def _write(self, frame):
+        if self._failed:
+            raise ProtocolError("session desynchronized; reconnect before sending")
+        try:
+            self.transport.send(frame.encode())
+        except (OSError, ValueError):
+            self._failed = True
+            raise
+
+    def _synchronize(self):
+        """Drain ordered replies using a read with a distinct opcode."""
+        if self._failed:
+            raise ProtocolError("session desynchronized; reconnect before requesting")
+        if not self._dirty_opcodes:
+            return
+        for opcode, minimum in ((Command.GET_DISPLAY_MODE, 7),
+                                (Command.GET_VOLUME, 1), (Command.GET_PLAYBACK, 1)):
+            if opcode not in self._dirty_opcodes:
+                try:
+                    data = self._exchange(Frame(opcode))
+                    if len(data) < minimum:
+                        raise ProtocolError("short synchronization response")
+                except (OSError, ValueError):
+                    self._failed = True
+                    raise
+                self._dirty_opcodes.clear()
+                return
+        self._failed = True
+        raise ProtocolError("no distinct synchronization opcode; reconnect")
 
     def request(self, frame: Frame) -> bytes:
         """Wait for matching 04 <opcode> 55 [subcommand] response.
@@ -38,8 +74,16 @@ class Client:
         No correlation IDs exist. Use one client/session and one in-flight
         request. Reconnect after timeout; late replies can otherwise be stale.
         """
+        self._synchronize()
+        try:
+            return self._exchange(frame)
+        except (OSError, ValueError):
+            self._failed = True
+            raise
+
+    def _exchange(self, frame):
         self.pending.clear()
-        self.send(frame)
+        self._write(frame)
         end = monotonic() + self.timeout
         while monotonic() < end:
             if not self.pending:
@@ -227,6 +271,7 @@ class Client:
     def list_celebrations(self):
         """Read all ten 53 records; the APK completes on record index 9."""
         from .settings import decode_celebration
+        self._synchronize()
         self.pending.clear()
         self.send(Frame(0x53))
         records={}

@@ -71,6 +71,35 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(t.sent, [extended(0x20).encode()])
         self.assertTrue(t.closed)
 
+    def test_direct_write_read_barrier(self):
+        config = KaraokeConfig(True, False, True, VoiceMode.ROBOT)
+        stale = encode(4, bytes.fromhex("bd 55 1e 00 00 00 06"))
+        barrier = encode(4, bytes([0x46, 0x55]) + bytes(7))
+        fresh = encode(4, bytes.fromhex("bd 55 1e 01 00 01 07"))
+        t = FakeTransport([stale[:4], stale[4:] + barrier, fresh])
+        with Client(t) as client:
+            client.set_karaoke(config)
+            self.assertEqual(client.get_karaoke(), config)
+        self.assertEqual(t.sent, [config.frame().encode(), Frame(0x46).encode(),
+                                  extended(0x1e).encode()])
+
+    def test_barrier_avoids_dirty_opcode(self):
+        t = FakeTransport([encode(4, bytes([9,85,50])), encode(4, bytes([0x46,85])+bytes(7))])
+        with Client(t) as client:
+            client.send(Frame(0x46))
+            client.get_display_status()
+        self.assertEqual(t.sent, [Frame(0x46).encode(), Frame(9).encode(), Frame(0x46).encode()])
+
+    def test_failed_barrier_requires_reconnect(self):
+        t = FakeTransport([])
+        with Client(t) as client:
+            client.set_volume(20)
+            with self.assertRaises(OSError):
+                client.get_volume()
+            with self.assertRaises(ProtocolError):
+                client.set_volume(30)
+        self.assertEqual(len(t.sent), 2)
+
     def test_cli_dry_run(self):
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):

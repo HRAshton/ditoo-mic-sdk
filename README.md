@@ -194,7 +194,7 @@ not claim hardware support for undocumented commands.
 ## ADB-style workflow (v0.4)
 
 Pair in your OS first. The first live CLI command starts an authenticated
-localhost-only server and selects one recognized paired or registered DitooMic.
+local IPC server and selects one recognized paired or registered DitooMic.
 Zero candidates fail; multiple candidates require explicit selection. The server
 probes display status before sending mutations and keeps the connection open.
 

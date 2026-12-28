@@ -11,6 +11,7 @@ def upload_slot(client, encoded: bytes, slot: int, *, allow_experimental=False):
         raise ValueError("invalid slot index or asset size")
     frames = slot_upload_packets(encoded, slot)
     chunks = frames[1:-1]
+    client._synchronize()
     client.pending.clear()
 
     def read_reply():
