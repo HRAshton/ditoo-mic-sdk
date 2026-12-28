@@ -215,7 +215,7 @@ class Manager:
             except (OSError, ValueError):
                 self.close(d.id)
                 raise
-        if op not in ("request", "send", "display", "sd-list", "slot-upload", "asset-upload"):
+        if op not in ("request", "send", "display", "sd-list", "slot-upload", "asset-upload", "celebration-list"):
             raise ValueError("unknown server operation")
         try:
             client = self.session(d, timeout)
@@ -235,6 +235,8 @@ class Manager:
                 self.dirty.add(d.id)
                 self.event("asset-upload",d.id,packets=len(p["packets"]))
                 return result
+            if op == "celebration-list":
+                return client.list_celebrations()
             if op == "sd-list":
                 result = client.list_sd(p.get("start", 0), p.get("limit", 100))
                 self.event("sd-list", d.id, count=len(result["tracks"]))
@@ -361,3 +363,6 @@ class RemoteClient(Client):
     def send_assets(self,frames,*,allow_experimental=False):
         return self.call("asset-upload",packets=[f.encode().hex() for f in frames],
                          allow_experimental=allow_experimental)
+
+    def list_celebrations(self):
+        return self.call("celebration-list")

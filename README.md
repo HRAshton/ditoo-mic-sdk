@@ -296,3 +296,5 @@ ditoo slot-select 0
 ```
 
 Persistent writes can overwrite the entire selected channel. Use an expendable slot. Transfer-sent does not mean a verified save. The app native encoding, ACK behavior and capacity still need device tests.
+
+Additional device operations: celebration-list/set, sleep-scene-get, weather-forecast, weather-display-set, notification-preview, alarm-voice, led-mode/speed, and visualizer-custom. These remain APK-derived, not independently hardware certified.

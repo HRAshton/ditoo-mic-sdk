@@ -222,3 +222,33 @@ class Client:
             self.send(frame)
             sleep(.03)
         return {"status":"sent","acknowledged":False}
+
+
+    def list_celebrations(self):
+        """Read all ten 53 records; the APK completes on record index 9."""
+        from .settings import decode_celebration
+        self.pending.clear()
+        self.send(Frame(0x53))
+        records={}
+        deadline=monotonic()+self.timeout
+        while monotonic()<deadline:
+            if not self.pending:
+                chunk=self.transport.recv(4096)
+                if not chunk:
+                    raise OSError("device disconnected during celebration query")
+                self.pending.extend(self.reader.feed(chunk))
+            while self.pending:
+                reply=self.pending.popleft()
+                if reply.opcode!=4 or len(reply.payload)<2 or reply.payload[0]!=0x53:
+                    continue
+                if reply.payload[1]!=0x55:
+                    raise ProtocolError("celebration query rejected")
+                record=decode_celebration(reply.payload[2:])
+                records[record["index"]]=record
+                if len(records)==10:
+                    return [records[i] for i in range(10)]
+        raise TimeoutError("incomplete celebration query")
+
+    def get_sleep_scene(self):
+        from .settings import decode_sleep
+        return decode_sleep(self.request(Frame(0xA2)))
