@@ -67,3 +67,7 @@ For v0.5, compare display-settings and power-schedule-get against the official a
 Do not automate alarm-voice recording. Check celebration-list against the app, then configure an expendable annual date slot and restore the original. Verify forecast and LED scrolling with caller-provided inputs.
 
 LED font upload: supply original 16x16 glyph data as 32-byte hex strings in a JSON object keyed by decimal UTF-16 units. Preview with `ditoo --dry-run led-font-text A --glyphs glyphs.json`; live use requires `--experimental`. Compare scrolling output and speed with the app. No proprietary font resources are bundled.
+
+## Test layout
+
+`tests/unit/` contains validation/encoding and registry checks; `tests/integration/` contains CLI, mocked device/session, multi-response and real local IPC tests. Both are discovered by `python -m unittest discover -s tests -v`. Physical-device checks remain opt-in via `ditoo test --hardware`.

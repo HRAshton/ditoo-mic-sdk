@@ -21,12 +21,12 @@ class WorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             r = self.registry(directory)
             one = Device("COM5")
-            with patch("ditoo_mic.devices.discovered", return_value=[one]):
+            with patch("ditoo_mic.device.registry.discovered", return_value=[one]):
                 self.assertEqual(r.resolve(), one)
                 r.save(one)
                 r.alias("desk", one)
                 self.assertEqual(r.resolve("desk"), one)
-            with patch("ditoo_mic.devices.discovered", return_value=[Device("COM6")]):
+            with patch("ditoo_mic.device.registry.discovered", return_value=[Device("COM6")]):
                 with self.assertRaises(ValueError):
                     r.resolve()
             r.forget(one)
@@ -45,7 +45,7 @@ class WorkflowTests(unittest.TestCase):
             client.request.return_value = b"\x2a"
             m = Manager(r, factory=factory)
             target = Device("COM5").to_dict()
-            with patch("ditoo_mic.devices.Device.transport"):
+            with patch("ditoo_mic.device.models.Device.transport"):
                 m.dispatch({"op":"connect", "target":target})
                 m.dispatch({"op":"send", "target":target, "frame":Frame(0x74,b"\x32").encode().hex()})
                 data = m.dispatch({"op":"request", "target":target, "frame":Frame(0x09).encode().hex()})
@@ -60,7 +60,7 @@ class WorkflowTests(unittest.TestCase):
             factory = MagicMock()
             factory.return_value.send.side_effect = OSError("lost link")
             m = Manager(self.registry(directory), factory=factory)
-            with patch("ditoo_mic.devices.Device.transport"):
+            with patch("ditoo_mic.device.models.Device.transport"):
                 with self.assertRaises(OSError):
                     m.dispatch({"op":"send", "target":Device("COM5").to_dict(),
                                 "frame":Frame(0x74,b"\x32").encode().hex()})
@@ -78,14 +78,14 @@ class WorkflowTests(unittest.TestCase):
                 return {"hex":"32"}
             raise AssertionError(op)
         out = io.StringIO()
-        with patch("ditoo_mic.server.ensure_server"), patch("ditoo_mic.server.rpc", side_effect=fake_rpc), contextlib.redirect_stdout(out):
+        with patch("ditoo_mic.daemon.rpc.ensure_server"), patch("ditoo_mic.daemon.rpc.rpc", side_effect=fake_rpc), contextlib.redirect_stdout(out):
             self.assertEqual(main(["-s","COM5","volume-get"]), 0)
         self.assertEqual(json.loads(out.getvalue())["data"], {"volume":50})
         self.assertEqual(calls, ["open","request"])
 
     def test_dry_run_no_server(self):
         out = io.StringIO()
-        with patch("ditoo_mic.cli.session") as session, contextlib.redirect_stdout(out):
+        with patch("ditoo_mic.cli.handlers.session") as session, contextlib.redirect_stdout(out):
             self.assertEqual(main(["--dry-run","brightness","30"]), 0)
             session.assert_not_called()
 
@@ -97,8 +97,8 @@ class WorkflowTests(unittest.TestCase):
         process = MagicMock()
         process.poll.return_value = None
         radio = Radio()
-        with patch("ditoo_mic.radio.shutil.which", return_value="mpv"), patch(
-                "ditoo_mic.radio.subprocess.Popen", return_value=process) as launch:
+        with patch("ditoo_mic.integrations.host_radio.shutil.which", return_value="mpv"), patch(
+                "ditoo_mic.integrations.host_radio.subprocess.Popen", return_value=process) as launch:
             radio.play("https://example.org/live")
             self.assertEqual(launch.call_args.args[0][-2:], ["--","https://example.org/live"])
             radio.stop()

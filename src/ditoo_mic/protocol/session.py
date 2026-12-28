@@ -82,26 +82,42 @@ class ProtocolSession:
         self.pending.clear()
         self._write(frame)
         end = monotonic() + self.timeout
-        while monotonic() < end:
-            if not self.pending:
-                data = self.transport.recv(4096)
-                if not data:
-                    raise OSError("device disconnected")
-                self.pending.extend(self.reader.feed(data))
-            while self.pending:
-                response = self.pending.popleft()
-                if response.opcode != Command.ACK or not response.payload:
+        for response in self.read_frames(end):
+            if response.opcode != Command.ACK or not response.payload:
+                continue
+            if response.payload[0] != frame.opcode:
+                continue
+            if len(response.payload) < 2:
+                raise ProtocolError("truncated acknowledgement")
+            data = response.payload[2:]
+            if frame.opcode == Command.EXTENDED:
+                if not data or data[0] != frame.payload[0]:
                     continue
-                if response.payload[0] != frame.opcode:
-                    continue
-                if len(response.payload) < 2:
-                    raise ProtocolError("truncated acknowledgement")
-                data = response.payload[2:]
-                if frame.opcode == Command.EXTENDED:
-                    if not data or data[0] != frame.payload[0]:
-                        continue
-                    data = data[1:]
-                if response.payload[1] != 0x55:
-                    raise ProtocolError("device returned non-success status")
-                return data
+                data = data[1:]
+            if response.payload[1] != 0x55:
+                raise ProtocolError("device returned non-success status")
+            return data
         raise TimeoutError("no matching device response")
+
+
+    def discard_buffered_frames(self):
+        """Discard decoded, already buffered frames (not a transport drain)."""
+        self.pending.clear()
+
+    def receive_frame(self, disconnect_message="device disconnected"):
+        """Return one decoded frame or None for an incomplete packet."""
+        if not self.pending:
+            data = self.transport.recv(4096)
+            if not data:
+                raise OSError(disconnect_message)
+            self.pending.extend(self.reader.feed(data))
+        return self.pending.popleft() if self.pending else None
+
+    def read_frames(self, deadline, disconnect_message="device disconnected"):
+        """Read a bounded response sequence while retaining fragmented frames."""
+        while monotonic() < deadline:
+            frame = self.receive_frame(disconnect_message)
+            if frame is not None:
+                yield frame
+            while self.pending:
+                yield self.pending.popleft()

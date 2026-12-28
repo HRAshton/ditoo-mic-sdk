@@ -44,36 +44,29 @@ def list_sd(self, start: int = 0, limit: int = 100):
     end = min(count, start + limit)
     if start >= end:
         return {"count": count, "tracks": [], "next_start": None}
-    self.pending.clear()
+    self.discard_buffered_frames()
     self.send(Frame(0x07, start.to_bytes(2, "little") + (end - 1).to_bytes(2, "little")))
     tracks = {}
     deadline = monotonic() + self.timeout
-    while monotonic() < deadline:
-        if not self.pending:
-            chunk = self.transport.recv(4096)
-            if not chunk:
-                raise OSError("device disconnected during SD listing")
-            self.pending.extend(self.reader.feed(chunk))
-        while self.pending:
-            reply = self.pending.popleft()
-            if reply.opcode != 4 or len(reply.payload) < 2 or reply.payload[0] not in (0x07, 0x14):
-                continue
-            if reply.payload[1] != 0x55:
-                raise ProtocolError("SD listing rejected")
-            if reply.payload[0] == 0x14:
-                if set(tracks) != set(range(start, end)):
-                    raise ProtocolError("SD listing ended before all requested IDs arrived")
-                return {"count": count, "tracks": [{"id": i, "title": tracks[i]} for i in sorted(tracks)],
-                        "next_start": end if end < count else None}
-            item = reply.payload[2:]
-            if len(item) < 4:
-                raise ProtocolError("truncated SD track")
-            index = int.from_bytes(item[:2], "little")
-            length = int.from_bytes(item[2:4], "little")
-            if index not in range(start, end) or len(item) != 4 + length or length % 2:
-                raise ProtocolError("invalid SD track index or UTF-16 length")
-            try:
-                tracks[index] = item[4:].decode("utf-16-be")
-            except UnicodeDecodeError as exc:
-                raise ProtocolError("invalid SD track title") from exc
+    for reply in self.read_frames(deadline, "device disconnected during SD listing"):
+        if reply.opcode != 4 or len(reply.payload) < 2 or reply.payload[0] not in (0x07, 0x14):
+            continue
+        if reply.payload[1] != 0x55:
+            raise ProtocolError("SD listing rejected")
+        if reply.payload[0] == 0x14:
+            if set(tracks) != set(range(start, end)):
+                raise ProtocolError("SD listing ended before all requested IDs arrived")
+            return {"count": count, "tracks": [{"id": i, "title": tracks[i]} for i in sorted(tracks)],
+                    "next_start": end if end < count else None}
+        item = reply.payload[2:]
+        if len(item) < 4:
+            raise ProtocolError("truncated SD track")
+        index = int.from_bytes(item[:2], "little")
+        length = int.from_bytes(item[2:4], "little")
+        if index not in range(start, end) or len(item) != 4 + length or length % 2:
+            raise ProtocolError("invalid SD track index or UTF-16 length")
+        try:
+            tracks[index] = item[4:].decode("utf-16-be")
+        except UnicodeDecodeError as exc:
+            raise ProtocolError("invalid SD track title") from exc
     raise TimeoutError("SD list completion marker not received")
