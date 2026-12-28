@@ -12,6 +12,8 @@ from .radio import validate_url
 from .features import FEATURES, build_feature
 from .discovery import paired_devices, spp_channels
 from datetime import datetime
+from dataclasses import asdict
+from .alarms import decode_alarms
 from .client import Client
 from .commands import Command, KaraokeConfig, RecordAction, VoiceMode, clock, extended, level, record
 from .protocol import Frame, ProtocolError
@@ -36,6 +38,7 @@ MANAGEMENT = {
     "radio": "Optional host-side internet radio via mpv",
 }
 COMMANDS = {
+    "sd-list": {"description": "Read a paginated SD track list", "effect": "read"},
     "discover": {"description": "List paired Linux Bluetooth devices", "effect": "offline"},
     "sdp": {"description": "Resolve Linux SPP channels by address", "effect": "read"},
     "ports": {"description": "List OS serial ports", "effect": "offline"},
@@ -107,6 +110,9 @@ def parser():
         elif name in FEATURES:
             for arg in FEATURES[name].args:
                 s.add_argument(arg.name, type=arg.kind, choices=arg.choices or None)
+        elif name == "sd-list":
+            s.add_argument("--start", type=int, default=0)
+            s.add_argument("--limit", type=int, default=100)
         elif name == "sdp":
             s.add_argument("device_address")
         elif name in ("image", "animation"):
@@ -268,6 +274,17 @@ def main(argv=None):
         if a.command == "ports":
             emit({"ok": True, "ports": serial_ports()})
             return 0
+        if a.command == "sd-list":
+            if a.dry_run:
+                emit({"ok": True, "status": "dry-run", "packet_hex": Frame(0x7D).encode().hex(" "),
+                      "note": "live count determines requested SD range"})
+                return 0
+            if not 0 <= a.start <= 65535 or not 1 <= a.limit <= 128:
+                raise ValueError("SD start must be 0..65535 and limit 1..128")
+            with session(a) as client:
+                data = client.list_sd(a.start, a.limit)
+            emit({"ok": True, **data})
+            return 0
         if a.command == "slot-preview":
             path = Path(a.path)
             if path.stat().st_size > 256 * 65536:
@@ -304,6 +321,8 @@ def main(argv=None):
                     out["data"] = {"mode": data[0], "brightness": data[6]}
                 elif a.command == "volume-get" and data:
                     out["data"] = {"volume": data[0]}
+                elif a.command == "alarm-get" and len(data) == 100:
+                    out["data"] = [asdict(alarm) for alarm in decode_alarms(data)]
             else:
                 if a.command == "karaoke-set":
                     a.model = client.model

@@ -187,8 +187,7 @@ To build a standalone executable on your target OS:
 Output: dist/ditoo (or dist/ditoo.exe on Windows). Build and test on each
 target OS; prebuilt binaries are not published.
 
-Native macOS transport, live persistent slot transfers, alarm setters, full SD
-listing, planner and notification transfer remain unsupported. The SDK does
+Native macOS transport, live persistent slot transfers and planner writes remain unsupported. Alarm records, paginated SD listing, explicit notifications and raw planner queries are available. The SDK does
 not claim hardware support for undocumented commands.
 
 
@@ -264,3 +263,21 @@ ditoo radio stop
 Replace the example URL with a real direct HTTP(S) station stream. This is
 host-side internet radio, not an FM tuner command. Native FM is not confirmed
 for DitooMic. The local server owns the mpv child and stops it on shutdown.
+
+
+## Alarm, SD and notifications
+
+```sh
+ditoo alarm-get
+ditoo --dry-run alarm-set 0 1 7 30 127 2 0 0 50
+ditoo sd-list --start 0 --limit 100
+ditoo --dry-run notify 1 "Hello"
+ditoo planner-get 0
+ditoo firmware-get
+```
+
+Alarm-set replaces a whole slot; read the prior configuration and preserve
+raw mode, trigger and frequency fields when changing a time. No FM capability
+is implied. SD listing returns a count, tracks and next_start for pagination.
+Notifications are explicit text sends with a caller-supplied type code; the
+SDK does not monitor notifications or private messages. See protocol docs.

@@ -10,10 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
 import json
 import os
-from pathlib import Path
 import re
 import secrets
-import socket
 import subprocess
 import sys
 from threading import RLock, Thread
@@ -104,6 +102,8 @@ def ensure_server():
         kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
+    if getattr(sys, "frozen", False):
+        kwargs["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     child = subprocess.Popen(argv, **kwargs)
     deadline = monotonic() + 8
     while monotonic() < deadline:
@@ -215,10 +215,18 @@ class Manager:
             except (OSError, ValueError):
                 self.close(d.id)
                 raise
-        if op not in ("request", "send", "display"):
+        if op not in ("request", "send", "display", "sd-list"):
             raise ValueError("unknown server operation")
         try:
             client = self.session(d, timeout)
+            if d.id in self.dirty:
+                # Barrier for prior writes before any next device operation.
+                client.get_display_status()
+                self.dirty.discard(d.id)
+            if op == "sd-list":
+                result = client.list_sd(p.get("start", 0), p.get("limit", 100))
+                self.event("sd-list", d.id, count=len(result["tracks"]))
+                return result
             if op == "display":
                 packets = [decode(bytes.fromhex(h)) for h in p["packets"]]
                 if len(packets) > 256:
@@ -229,11 +237,6 @@ class Manager:
                 return {"status": "sent"}
             frame = decode(bytes.fromhex(p["frame"]))
             if op == "request":
-                # An ACK from a prior setter may share the query's opcode.
-                # Drain ordered prior ACKs with a different read barrier.
-                if d.id in self.dirty:
-                    client.get_display_status()
-                    self.dirty.discard(d.id)
                 data = client.request(frame)
                 self.event("query", d.id, opcode=frame.opcode)
                 return {"hex": data.hex()}
@@ -271,13 +274,16 @@ def serve():
                 if not 0 < size <= MAX_BODY:
                     raise ValueError("invalid request size")
                 payload = json.loads(self.rfile.read(size))
-                with lock:
-                    if payload["op"] == "shutdown":
-                        manager.close_all()
-                        result = {"status": "stopped"}
-                        Thread(target=self.server.shutdown, daemon=True).start()
-                    else:
-                        result = manager.dispatch(payload)
+                if payload["op"] == "ping":
+                    result = {"status": "running", "version": 1}
+                else:
+                    with lock:
+                        if payload["op"] == "shutdown":
+                            manager.close_all()
+                            result = {"status": "stopped"}
+                            Thread(target=self.server.shutdown, daemon=True).start()
+                        else:
+                            result = manager.dispatch(payload)
                 output = {"ok": True, "result": result}
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 output = {"ok": False, "type": type(exc).__name__, "error": str(exc)}
@@ -331,3 +337,6 @@ class RemoteClient(Client):
 
     def show_packets(self, frames, *, switch=True):
         self.call("display", packets=[f.encode().hex() for f in frames], switch=switch)
+
+    def list_sd(self, start=0, limit=100):
+        return self.call("sd-list", start=start, limit=limit)

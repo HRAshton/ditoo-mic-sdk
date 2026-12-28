@@ -140,3 +140,31 @@ position, sleep level, power timer and mode limits require firmware tests.
 Scoreboard range 0..999 and countdown 0..59 each are SDK constraints
 matching the app UI. SD listing opcode 07 returns multiple records and
 is not exposed by the single-response client.
+
+
+## Alarm and SD response structures (build 650)
+
+Alarm: CmdManager.y0 and AlarmViewModel.a construct ten-byte records:
+index, enabled, hour, minute, week_mask, mode, trigger_mode,
+frequency_tenths modulo 100, frequency_tenths divided by 100, volume.
+These last frequency bytes are base-100, NOT little-endian binary.
+AlarmViewModel.c/e map week bits 0=Sunday, 1=Monday through 6=Saturday.
+p175r2/b.java a() parses ten records on NewMode (three on OldMode).
+SDK validates write bounds but keeps raw mode and trigger values because
+sound/animation mapping may vary by model. Frequency fields do not imply
+DitooMic FM hardware. Custom alarm GIF/audio uploads are not implemented.
+
+SD list: CmdManager.q0(start,end) sends opcode 07 plus inclusive start and
+end LE16. u.java h() decodes count (7D, LE16), item (07), and completion
+(14). SdModel.q parses each record after the ACK header: ID LE16,
+title byte length LE16, UTF-16BE title. SDK reads one page of up to 128 items,
+requires completion and all requested IDs, and does not expose partial
+pages as success. No retry or physical validation yet.
+
+Notifications: CmdManager.W and DivoomNotificationListenerService build
+opcode 50 with type byte, UTF-8 length byte and text. H.z only logs bytes.
+The app truncates to 128 bytes; SDK instead rejects oversize input to
+avoid splitting a character. Type/icon ID semantics remain raw; no
+automatic notification listener. Planner query 57 + slot byte uses
+CmdManager.W0. Planner writes rely on native pixel encoding and remain
+unsupported. Firmware query 97 00 uses CmdManager.B; reply untyped.
