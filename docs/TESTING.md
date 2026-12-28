@@ -58,10 +58,12 @@ without readback is not proof the device applied it.
 
 ## Remaining verification limits
 
-Persistent 8C animation transfer, planner writes and native macOS transport are not implemented. Alarm setters, SD listing and explicit notifications are APK-derived and require hardware verification. Do not
+Persistent 8C animation transfer and planner writes are experimental and require hardware verification; native macOS transport is not implemented. Alarm setters, SD listing and explicit notifications are APK-derived and require hardware verification. Do not
 guess these payloads based on shared opcode names. Internet radio is host audio,
 not native FM. Windows generic COM devices require one-time registration.
 
 For v0.5, compare display-settings and power-schedule-get against the official app. Test persistent transfers only on an expendable slot and verify persistence by power cycling; record ACK/resend behavior. See ASSETS.md. No physical verification is claimed.
 
 Do not automate alarm-voice recording. Check celebration-list against the app, then configure an expendable annual date slot and restore the original. Verify forecast and LED scrolling with caller-provided inputs.
+
+LED font upload: supply original 16x16 glyph data as 32-byte hex strings in a JSON object keyed by decimal UTF-16 units. Preview with `ditoo --dry-run led-font-text A --glyphs glyphs.json`; live use requires `--experimental`. Compare scrolling output and speed with the app. No proprietary font resources are bundled.
