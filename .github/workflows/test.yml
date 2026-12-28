@@ -1,9 +1,10 @@
 name: SDK tests
 on:
-  push:
-    branches: ["main", "feat/**"]
   pull_request:
-  workflow_dispatch:
+    types: [opened, synchronize, reopened, ready_for_review]
+concurrency:
+  group: sdk-tests-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -21,6 +22,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install ".[all,mcp]"
       - run: python -m unittest discover -s tests -v
+      - run: ditoo test
       - run: ditoo capabilities
       - run: ditoo --dry-run solid ff0000
       - run: ditoo --dry-run scoreboard 1 21 15

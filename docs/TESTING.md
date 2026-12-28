@@ -1,0 +1,66 @@
+# Testing and hardware verification
+
+## Offline
+
+Install with pip install -e ".[all,mcp]". Run:
+
+```sh
+python -m unittest discover -s tests -v
+ditoo test
+ditoo --dry-run solid ff0000
+ditoo --dry-run countdown 1 5 30
+```
+
+Unit tests cover framing, validation and pixel encoding. Integration tests
+exercise CLI, registry, mocked persistent sessions, failed writes, and radio
+process arguments. GitHub Actions runs on pull requests only (Windows, Linux,
+macOS across Python 3.11–3.13). CI does not validate Bluetooth hardware.
+
+## Physical device / E2E
+
+Use your own paired speaker, close the phone app and select the correct
+device with -s or register its port using connect. Confirm model/firmware/OS,
+and note the port or RFCOMM channel without publishing private identifiers.
+
+```sh
+ditoo devices -l
+ditoo doctor --hardware
+ditoo test --hardware > hardware-report.json
+ditoo test --hardware --interactive --feature display
+```
+
+The hardware suite performs read-only display, volume, playback, mic, karaoke,
+alarm, sleep and power queries by default. Interactive brightness tests
+verify readback and restore the original value; display tests require an
+initial clock view and explicit consent before replacing the display.
+Restore operations can fail on disconnect; inspect results. Recording and
+streaming are always skipped. Failures are reported rather than treated
+as proof that a feature is unsupported.
+
+Manual checks (use dry-run first, restore prior settings where possible):
+
+| Feature | Procedure | Verify |
+| --- | --- | --- |
+| Connection | connect; devices; display-status; disconnect; display-status | auto reconnect and valid status |
+| Display | solid ff0000; image sprite.png; animation demo.gif; clock | visual color, image, loop and clock |
+| Audio | volume-get; volume-set 20; track next | audible change and readback; restore original volume |
+| Karaoke | karaoke-get; karaoke-set with all prior flags and changed mode | audible effect; restore config |
+| Tools | stopwatch start/stop; countdown 1 0 10; scoreboard 1 2 3; noise on/off | display and timing; exit to clock |
+| Games | game-start 1; key-down left; key-up left; game-stop | game selection and movement |
+| SD | sd-count; sd-info; sd-track ID | known card/track; restore audio source |
+| Sleep | sleep-mode; sleep-color; sleep-light | known prior settings and visible change |
+| Weather | weather-now 20 01d | icon/temperature match configured units |
+| Radio | choose Bluetooth audio output; radio play URL; radio stop | actual station audio; stop |
+| Recording | only with explicit consent, microSD and no private audio; record start/stop/play/stop-playback | recording and playback; do not publish audio |
+
+Do not use the automated suite for recording, firmware updates, factory resets,
+or persistent slot uploads. Export JSON output, record observations separately
+and report firmware-specific discrepancies. A successful packet transmission
+without readback is not proof the device applied it.
+
+## Remaining verification limits
+
+Persistent 8C animation transfer, alarm setters, SD list decoding, planner,
+notifications and native macOS transport are not implemented/verified. Do not
+guess these payloads based on shared opcode names. Internet radio is host audio,
+not native FM. Windows generic COM devices require one-time registration.
