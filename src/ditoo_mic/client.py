@@ -5,7 +5,10 @@ from .commands import Command, KaraokeConfig, RecordAction, clock, extended, lev
 from .protocol import Frame, ProtocolError
 from .features.alarms import Alarm, decode_alarms
 from .features.display import PixelFrame, image_packet, animation_packets, design_mode, clock_mode, encode_slot_animation
-from .features import build_feature
+from .features import build_feature, decode_response
+from .features.basic import decode_status, decode_volume
+from .features.karaoke import decode_mic, decode_recording
+from .domains import DomainAPI, DisplayAPI, ClockAPI, LightingAPI, AudioAPI, KaraokeAPI, AlarmAPI, PowerAPI
 from .features.display.commands import display_settings
 from .features.power import decode_power
 from .features.sleep import decode_sleep
@@ -16,6 +19,21 @@ from .transport import Transport
 class DeviceAPI:
     def __init__(self, backend: DeviceBackend):
         self.backend = backend
+        self.display = DisplayAPI(self, "display")
+        self.clock = ClockAPI(self, "clock")
+        self.lighting = LightingAPI(self, "lighting")
+        self.audio = AudioAPI(self, "audio")
+        self.karaoke = KaraokeAPI(self, "karaoke")
+        self.alarms = AlarmAPI(self, "alarms")
+        self.power = PowerAPI(self, "power")
+        self.sleep = DomainAPI(self, "sleep")
+        self.planner = DomainAPI(self, "planner")
+        self.celebrations = DomainAPI(self, "celebrations")
+        self.weather = DomainAPI(self, "weather")
+        self.notifications = DomainAPI(self, "notifications")
+        self.games = DomainAPI(self, "games")
+        self.tools = DomainAPI(self, "tools")
+        self.settings = DomainAPI(self, "settings")
 
     @property
     def model(self):
@@ -50,7 +68,7 @@ class DeviceAPI:
         return self.backend.send_assets(frames, allow_experimental=allow_experimental)
 
     def get_karaoke(self) -> KaraokeConfig:
-        return KaraokeConfig.from_response(self.request(extended(0x1E)))
+        return KaraokeConfig.from_response(self.feature("karaoke-get"))
 
     def set_karaoke(self, config: KaraokeConfig) -> None:
         self.send(config.frame(self.model))
@@ -63,25 +81,25 @@ class DeviceAPI:
         return None
 
     def get_mic_status(self) -> bytes:
-        return self.request(extended(0x20))
+        return self.feature("mic-status")
 
     def get_volume(self) -> int:
-        data = self.request(Frame(Command.GET_VOLUME))
-        if not data:
+        decoded = decode_volume(self.feature("volume-get"))
+        if decoded is None:
             raise ProtocolError("missing volume")
-        return data[0]
+        return decoded["volume"]
 
     def set_volume(self, value: int) -> None:
-        self.send(level(Command.SET_VOLUME, value))
+        self.feature("volume-set", value)
 
     def set_brightness(self, value: int) -> None:
-        self.send(level(Command.BRIGHTNESS, value))
+        self.feature("brightness", value)
 
     def set_time(self, when: datetime) -> None:
         self.send(clock(when))
 
     def show_clock(self):
-        self.send(clock_mode())
+        self.feature("clock")
 
     def show_image(self, frame: PixelFrame, *, switch=True):
         self.show_packets([image_packet(frame)], switch=switch)
@@ -90,19 +108,20 @@ class DeviceAPI:
         self.show_packets(animation_packets(frames), switch=switch)
 
     def get_display_status(self):
-        data = self.request(Frame(Command.GET_DISPLAY_MODE))
-        if len(data) < 7:
+        data = self.feature("display-status")
+        result = decode_status(data)
+        if result is None:
             raise ProtocolError("display response too short")
-        return {"mode": data[0], "brightness": data[6], "raw_hex": data.hex(" ")}
+        return {**result, "raw_hex": data.hex(" ")}
 
     def get_alarm(self):
-        return self.request(Frame(0x42))
+        return self.feature("alarm-get")
 
     def get_auto_power_off(self):
-        return self.request(Frame(0xAC))
+        return self.feature("power-off-get")
 
     def get_sleep_mode(self):
-        return self.request(Frame(0x79, bytes([255])))
+        return self.feature("sleep-get")
 
     def feature(self, name: str, *values) -> bytes | None:
         """Execute a validated registry feature; writes are not ACK-confirmed."""
@@ -119,17 +138,17 @@ class DeviceAPI:
         self.send(alarm.frame())
 
     def get_display_settings(self):
-        return display_settings(self.request(Frame(Command.GET_DISPLAY_MODE)))
+        return self.execute("display-settings")
 
     def get_power_schedules(self):
-        return decode_power(self.request(Frame(0x1F,bytes([0]))))
+        return self.execute("power-schedule-get")
 
     def save_animation(self,frames,slot,*,allow_experimental=False):
         return self.save_encoded_animation(encode_slot_animation(frames),slot,
                                            allow_experimental=allow_experimental)
 
     def get_sleep_scene(self):
-        return decode_sleep(self.request(Frame(0xA2)))
+        return self.execute("sleep-scene-get")
 
     def show_led_text(self,text,glyphs,*,speed=3,allow_experimental=False):
         return self.send_assets(led_font_packets(text,glyphs,speed),
@@ -139,13 +158,26 @@ class DeviceAPI:
         data=self.recording(RecordAction.STATUS)
         if not data:
             raise ProtocolError("missing recording state")
-        return {"code":data[0],"state":{1:"recording",2:"playing",3:"idle"}.get(data[0],"unknown")}
+        return decode_recording(data)
 
     def mic_state(self):
         data=self.get_mic_status()
         if not data:
             raise ProtocolError("missing microphone status")
-        return {"code":data[0],"warning":data[0]==0}
+        return decode_mic(data)
+
+
+    def execute(self, name, *values):
+        """Execute a registered command and decode known response fields.
+
+        Unverified/undecoded responses remain bytes. Writes return None,
+        not an acknowledgement. feature() retains the original raw contract.
+        """
+        result = self.feature(name, *values)
+        if result is None:
+            return None
+        decoded = decode_response(name, result)
+        return result if decoded is None else decoded
 
 
 class Client(DeviceAPI):
