@@ -1,0 +1,9 @@
+{
+  "power_cycle": "user confirmed off/on",
+  "startup_mode": 0,
+  "startup_slot": 0,
+  "selected_mode": 5,
+  "selected_slot": 0,
+  "visual_retention": "User confirmed blinking heart after selecting slot 0",
+  "reuploaded": false
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "name": "scoreboard",
+    "status": "match"
+  },
+  {
+    "name": "scoreboard:restore",
+    "status": "match"
+  },
+  {
+    "name": "noise",
+    "status": "match"
+  },
+  {
+    "name": "noise:restore",
+    "status": "match"
+  },
+  {
+    "name": "game and key",
+    "status": "sent-visual-check-needed"
+  },
+  {
+    "name": "clock settings",
+    "status": "match"
+  },
+  {
+    "name": "clock settings:restore",
+    "status": "match"
+  },
+  {
+    "name": "lighting",
+    "status": "match"
+  },
+  {
+    "name": "lighting:restore",
+    "status": "match"
+  },
+  {
+    "name": "slot selection",
+    "status": "match"
+  }
+]

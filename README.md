@@ -11,7 +11,10 @@ Python library and command-line interface for controlling Divoom DitooMic and Di
 - JSON CLI output, offline packet previews and hardware diagnostics.
 - Optional MCP adapter and host-side internet radio.
 
-Persistent animations, custom pixel assets and font uploads are experimental. The SDK is independently developed and has not completed physical-device validation. Firmware-specific behavior may vary.
+Persistent animation slot 0 displayed a test animation on a Windows DitooMic.
+The heart remained visible after a power cycle and slot reselection. Other custom pixel assets and font
+uploads remain experimental. Selected queries and reversible settings have
+been tested. Firmware-specific behavior may vary. See [hardware verification](docs/TESTING.md#local-e2e-evidence).
 
 ## Requirements
 

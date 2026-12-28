@@ -41,7 +41,7 @@ Use display-settings before changing full clock or lighting records. RGB values 
 
 SD listing returns count, tracks (id and title), and next_start for pagination. Partial lists fail rather than return success.
 
-Karaoke voice modes: 0 singing idol, 1 EDM C, 2 EDM D, 3 popular, 4 host, 5 studio, 6 original, 7 robot, 8 child. Modes 1 and 2 are excluded for DitooMic5. Recording commands require microSD; streaming is a device setting, not an audio streaming implementation.
+Karaoke voice modes: 0 singing idol, 1 EDM C, 2 EDM D, 3 popular, 4 host, 5 studio, 6 original, 7 robot, 8 child. Modes 1 and 2 are excluded for DitooMic5. Recording commands require microSD. The legacy `streaming` flag maps to the app's live/PC switch. Mode changes did not read back on the tested device.
 
 ## Power and settings
 

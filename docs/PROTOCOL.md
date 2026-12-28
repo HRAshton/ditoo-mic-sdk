@@ -34,9 +34,9 @@ Response opcode 04 contains the original opcode, status (55 for success), then d
 | BD 20 00 | microphone status |
 | BD 1D action | 0 status, 1 record, 2 stop, 3 play, 4 stop playback |
 | BD 1E 00 | karaoke query |
-| BD 1E 01 | streaming, original, lower background, voice mode, eight zero bytes |
+| BD 1E 01 | original sound, lower background, live/PC mode, voice mode, eight zero bytes |
 
-Karaoke readback contains four configuration bytes. Microphone status byte 0 is a warning state; recording status 1/2/3 maps to recording/playing/idle. Other status codes remain unknown.
+Karaoke readback contains the same four configuration bytes in wire order. The SDK's legacy `streaming` field maps to the app's live/PC switch. Microphone status byte 0 is a warning state; recording status 1/2/3 maps to recording/playing/idle. Other status codes remain unknown.
 
 ## Transient display
 
@@ -73,7 +73,7 @@ Length includes AA and the length field. Duration is zero for still images, mill
 
 46 response: offsets 0 mode, 1 raw channel, 2 special preset, 3..5 lighting RGB, 6 brightness, 7 effect, 8 enabled, 9 visualizer, 10 raw music value, 11 clock variant, 12..14 clock RGB, 15 face, 16..19 flag/humidity/weather/number. Basic status requires seven bytes; complete display settings require twenty.
 
-## Persistent transfers (experimental)
+## Persistent transfers
 
 8C uses the following envelopes:
 

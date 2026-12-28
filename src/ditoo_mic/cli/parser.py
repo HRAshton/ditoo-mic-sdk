@@ -2,7 +2,7 @@
 import argparse
 import os
 from ..commands import RecordAction
-from ..features import FEATURES
+from ..features import FEATURES, COMMAND_SPECS
 
 MANAGEMENT = {
     "devices": "List paired/registered devices and cached state",
@@ -22,10 +22,10 @@ MANAGEMENT = {
     "radio": "Optional host-side internet radio via mpv",
 }
 COMMANDS = {
-    "led-font-text": {"description":"Experimental LED text and caller-supplied font upload","effect":"write"},
+    "led-font-text": {"description":"Experimental caller-supplied font upload","effect":"write"},
     "display-settings": {"description":"Read full display configuration","effect":"read"},
     "celebration-list": {"description":"Read all ten celebration slots","effect":"read"},
-    "animation-save": {"description":"Experimental persistent animation transfer","effect":"write"},
+    "animation-save": {"description":"Transfer animation to a saved slot; overwrites existing content","effect":"write"},
     "asset-set": {"description":"Experimental indexed device asset upload","effect":"write"},
     "planner-set": {"description":"Experimental planner record with asset","effect":"write"},
     "boot-asset": {"description":"Experimental startup/shutdown asset","effect":"write"},
@@ -61,6 +61,17 @@ COMMANDS = {
 
 COMMANDS.update({name: spec.schema() for name, spec in FEATURES.items()})
 COMMANDS.update({name: {"description": desc, "effect": "management"} for name, desc in MANAGEMENT.items()})
+for name, spec in COMMAND_SPECS.items():
+    if name in COMMANDS:
+        COMMANDS[name]["evidence"] = spec.evidence
+COMMANDS["celebration-list"]["evidence"] = "DitooMic/Windows: ten records read successfully"
+COMMANDS["sd-list"]["evidence"] = "DitooMic/Windows: no-card path verified; populated card untested"
+COMMANDS["animation-save"]["evidence"] = (
+    "DitooMic/Windows: slot 0 blinking heart visually confirmed after "
+    "power cycle and reselection"
+)
+for name in ("image", "animation"):
+    COMMANDS[name]["evidence"] = "DitooMic/Windows: sent; visual verification pending"
 
 
 class Parser(argparse.ArgumentParser):
@@ -105,7 +116,12 @@ def parser():
             s.add_argument("path")
             s.add_argument("--encoded",action="store_true",help="already native-encoded bytes")
             s.add_argument("--resize",action="store_true")
-            s.add_argument("--experimental",action="store_true",help="explicit unverified live transfer opt-in")
+            if name == "animation-save":
+                s.add_argument("--allow-overwrite", "--experimental", dest="experimental",
+                               action="store_true", help="permit overwriting the selected slot")
+            else:
+                s.add_argument("--experimental",action="store_true",
+                               help="explicit unverified live transfer opt-in")
             if name == "animation-save":
                 s.add_argument("--slot",type=int,required=True)
             elif name == "asset-set":

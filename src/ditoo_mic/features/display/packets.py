@@ -27,7 +27,8 @@ def animation_packets(frames):
 def slot_upload_packets(encoded: bytes, slot: int):
     """Offline 0x8C packet construction for already vendor-encoded bytes.
 
-    Native encoder equivalence and live resend/commit handling unverified.
+    A two-frame slot 0 sample displayed successfully after a power cycle.
+    Other payloads remain unverified.
     """
     if type(slot) is not int or not 0 <= slot <= 255:
         raise ValueError("slot must fit one byte")

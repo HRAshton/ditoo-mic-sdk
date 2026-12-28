@@ -41,7 +41,7 @@ def main():
     def capabilities() -> dict:
         """List exposed features and whether live writes are enabled."""
         return {"schema_version": 1, "writes_enabled": os.getenv("DITOO_MCP_ALLOW_WRITE") == "1",
-                "tools": ["display_status", "mic_status", "set_brightness", "show_color", "clock"],
+                "tools": ["capabilities", "display_status", "mic_status", "set_brightness", "show_color", "clock"],
                 "library_features": {name: spec.schema() for name, spec in FEATURES.items()}}
 
     @server.tool()

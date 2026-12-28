@@ -1,0 +1,50 @@
+[
+  {
+    "name": "energy-set",
+    "status": "match"
+  },
+  {
+    "name": "energy-set:restore",
+    "status": "match"
+  },
+  {
+    "name": "startup-voice-volume-set",
+    "status": "match"
+  },
+  {
+    "name": "startup-voice-volume-set:restore",
+    "status": "match"
+  },
+  {
+    "name": "sound-control-set",
+    "status": "mismatch"
+  },
+  {
+    "name": "sound-control-set:restore",
+    "status": "match"
+  },
+  {
+    "name": "disabled alarm",
+    "status": "match"
+  },
+  {
+    "name": "disabled alarm:restore",
+    "status": "match"
+  },
+  {
+    "name": "disabled power schedule",
+    "status": "match"
+  },
+  {
+    "name": "disabled power schedule:restore",
+    "status": "match"
+  },
+  {
+    "name": "disabled sleep scene",
+    "status": "mismatch"
+  },
+  {
+    "name": "disabled sleep scene:restore",
+    "status": "match"
+  }
+]

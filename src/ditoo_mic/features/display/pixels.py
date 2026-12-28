@@ -40,7 +40,10 @@ MAX_SLOT_BYTES = 512_000
 
 
 def encode_slot_animation(frames):
-    """Candidate native pixel blob; persistent format equivalence unverified."""
+    """Encode a slot animation. A two-frame slot 0 sample displayed successfully.
+
+    The sample remained visible after a power cycle. Other payloads remain unverified.
+    """
     data = bytearray()
     for frame in frames:
         data.extend(encode_pixels(frame))

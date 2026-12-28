@@ -37,6 +37,13 @@ def list_sd(self, start: int = 0, limit: int = 100):
     """Read one bounded page; 07 records followed by 14 end marker."""
     if type(start) is not int or type(limit) is not int or not 0 <= start <= 65535 or not 1 <= limit <= 128:
         raise ValueError("SD start must be 0..65535 and limit 1..128")
+    # Some firmware does not answer the count query without a card.
+    # Only return an empty list when presence is explicitly reported absent.
+    presence = self.request(Frame(0x15))
+    if not presence or presence[0] not in (0, 1):
+        raise ProtocolError("invalid SD presence response")
+    if presence[0] == 0:
+        return {"count": 0, "tracks": [], "next_start": None}
     data = self.request(Frame(0x7D))
     if len(data) < 2:
         raise ProtocolError("missing SD track count")
