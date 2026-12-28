@@ -31,12 +31,14 @@ The package separates hardware I/O, wire protocol, device features and user inte
 - integrations/: host-side compatibility adapters, not device wire definitions.
 - tests/unit and tests/integration: offline tests; hardware checks remain opt-in.
 
-Existing package-root and flat-module public imports remain available.
-The CLI command names, options, exit codes and JSON reply contract are retained.
-The public Client(transport) and RemoteClient(selector) constructors remain.
-RemoteClient shares DeviceAPI, not concrete Client inheritance. Internal patch
-targets and implementation module paths have changed; use canonical modules
-for development tests.
+The package-root SDK facade and CLI remain the recommended entry points.
+Obsolete flat implementation modules have been removed; import directly from
+the canonical packages when working with lower-level helpers. This is an
+intentional pre-stable API change; no compatibility shims are maintained.
+Client and RemoteClient share DeviceAPI, not concrete Client inheritance.
+Persistent uploads must go through the public client save_animation or
+save_encoded_animation methods; features/display/slots.py is a protocol-session
+implementation, not a public client adapter.
 
 ## Extending the SDK
 

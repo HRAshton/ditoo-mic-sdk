@@ -1,6 +1,7 @@
 import unittest
 from ditoo_mic import build_feature,Frame,Client
-from ditoo_mic.settings import decode_celebration,decode_sleep
+from ditoo_mic.features.celebrations import decode_celebration
+from ditoo_mic.features.sleep import decode_sleep
 
 
 class Transport:

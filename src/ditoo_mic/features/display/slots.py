@@ -3,23 +3,24 @@ from time import monotonic, sleep
 from .packets import slot_upload_packets
 from .pixels import MAX_SLOT_BYTES
 from ...protocol import ProtocolError
+from ...protocol.session import ProtocolSession
 
 
-def upload_slot(client, encoded: bytes, slot: int, *, allow_experimental=False):
+def upload_slot(session: ProtocolSession, encoded: bytes, slot: int, *, allow_experimental=False):
     if allow_experimental is not True:
         raise ValueError("persistent writes require allow_experimental=True")
     if type(slot) is not int or not 0 <= slot <= 254 or not 1 <= len(encoded) <= MAX_SLOT_BYTES:
         raise ValueError("invalid slot index or asset size")
     frames = slot_upload_packets(encoded, slot)
     chunks = frames[1:-1]
-    client._synchronize()
-    client.discard_buffered_frames()
+    session._synchronize()
+    session.discard_buffered_frames()
 
     def read_reply():
-        return client.receive_frame("device disconnected during slot upload")
+        return session.receive_frame("device disconnected during slot upload")
 
-    client.send(frames[0])
-    deadline = monotonic() + client.timeout
+    session.send(frames[0])
+    deadline = monotonic() + session.timeout
     # APK B1 ACK posts the event starting custom uploads. A matching
     # 8C start reply is also accepted if a firmware returns one.
     while monotonic() < deadline:
@@ -36,13 +37,13 @@ def upload_slot(client, encoded: bytes, slot: int, *, allow_experimental=False):
     else:
         raise TimeoutError("no slot initialization acknowledgement")
     for frame in chunks:
-        client.send(frame)
+        session.send(frame)
         sleep(.02)
-    client.send(frames[-1])
+    session.send(frames[-1])
     # No reliable completion ACK is identified by the app. Handle only
     # explicit resend requests, then return an unverified transfer result.
     retries = {}
-    deadline = monotonic() + max(client.timeout, 1) * 3
+    deadline = monotonic() + max(session.timeout, 1) * 3
     while monotonic() < deadline:
         try:
             reply = read_reply()
@@ -66,5 +67,5 @@ def upload_slot(client, encoded: bytes, slot: int, *, allow_experimental=False):
         retries[index] = retries.get(index,0) + 1
         if retries[index] > 3 or sum(retries.values()) > 64:
             raise ProtocolError("slot resend budget exhausted")
-        client.send(chunks[index])
+        session.send(chunks[index])
     raise TimeoutError("slot retransmission window exceeded; save state unknown")

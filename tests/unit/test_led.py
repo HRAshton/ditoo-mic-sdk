@@ -1,5 +1,5 @@
 import unittest
-from ditoo_mic.led import led_font_packets
+from ditoo_mic.features.lighting import led_font_packets
 
 class TestLED(unittest.TestCase):
     def test_font_and_text(self):

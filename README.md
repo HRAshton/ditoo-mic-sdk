@@ -301,4 +301,4 @@ Additional device operations: celebration-list/set, sleep-scene-get, weather-for
 
 ## Development architecture
 
-See [architecture](docs/ARCHITECTURE.md) for package responsibilities, the shared command registry, backend interface, domain views and test layout. Existing SDK imports and CLI syntax remain supported.
+See [architecture](docs/ARCHITECTURE.md) for package responsibilities, the shared command registry, backend interface, domain views and test layout. Use package-root SDK imports or the canonical domain modules. Old flat implementation module paths are intentionally removed; CLI syntax is unchanged.

@@ -4,7 +4,7 @@ import platform
 import shutil
 import sys
 from .commands import extended
-from .display import PixelFrame, image_packet, animation_packets
+from .features.display import PixelFrame, image_packet, animation_packets
 from .protocol import decode, Frame
 from .features import build_feature
 

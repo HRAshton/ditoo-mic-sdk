@@ -1,8 +1,9 @@
 import unittest
 from unittest.mock import patch
 from ditoo_mic import Client, Frame, PixelFrame, encode_slot_animation
-from ditoo_mic.assets import planner_asset, indexed_asset
-from ditoo_mic.settings import display_settings,decode_power
+from ditoo_mic.features.display.assets import planner_asset, indexed_asset
+from ditoo_mic.features.display.commands import display_settings
+from ditoo_mic.features.power import decode_power
 from ditoo_mic.protocol import ProtocolError
 
 

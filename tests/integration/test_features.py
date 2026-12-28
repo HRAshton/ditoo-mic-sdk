@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from ditoo_mic import build_feature, FEATURES
 from ditoo_mic.cli import main
-from ditoo_mic.discovery import paired_devices, spp_channels
+from ditoo_mic.device.discovery import paired_devices, spp_channels
 
 
 class FeatureTests(unittest.TestCase):
