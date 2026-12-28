@@ -16,3 +16,7 @@ __all__ += ["FEATURES", "build_feature"]
 from .server import RemoteClient
 
 __all__ += ["RemoteClient"]
+
+from .alarms import Alarm, decode_alarms
+
+__all__ += ["Alarm", "decode_alarms"]

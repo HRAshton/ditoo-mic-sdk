@@ -11,9 +11,7 @@ ditoo --dry-run solid ff0000
 ditoo --dry-run countdown 1 5 30
 ```
 
-Unit tests cover framing, validation and pixel encoding. Integration tests
-exercise CLI, registry, mocked persistent sessions, failed writes, and radio
-process arguments. GitHub Actions runs on pull requests only (Windows, Linux,
+Unit tests cover framing, validation and pixel encoding. Integration tests exercise CLI, registry, mocked persistent sessions, failed writes, radio process arguments, actual loopback daemon authentication and shutdown, and multi-frame SD listing. GitHub Actions runs on pull requests only (Windows, Linux,
 macOS across Python 3.11–3.13). CI does not validate Bluetooth hardware.
 
 ## Physical device / E2E
@@ -47,7 +45,7 @@ Manual checks (use dry-run first, restore prior settings where possible):
 | Karaoke | karaoke-get; karaoke-set with all prior flags and changed mode | audible effect; restore config |
 | Tools | stopwatch start/stop; countdown 1 0 10; scoreboard 1 2 3; noise on/off | display and timing; exit to clock |
 | Games | game-start 1; key-down left; key-up left; game-stop | game selection and movement |
-| SD | sd-count; sd-info; sd-track ID | known card/track; restore audio source |
+| SD | sd-count; sd-info; sd-list; sd-track ID | known card/track; restore audio source |
 | Sleep | sleep-mode; sleep-color; sleep-light | known prior settings and visible change |
 | Weather | weather-now 20 01d | icon/temperature match configured units |
 | Radio | choose Bluetooth audio output; radio play URL; radio stop | actual station audio; stop |
@@ -60,7 +58,6 @@ without readback is not proof the device applied it.
 
 ## Remaining verification limits
 
-Persistent 8C animation transfer, alarm setters, SD list decoding, planner,
-notifications and native macOS transport are not implemented/verified. Do not
+Persistent 8C animation transfer, planner writes and native macOS transport are not implemented. Alarm setters, SD listing and explicit notifications are APK-derived and require hardware verification. Do not
 guess these payloads based on shared opcode names. Internet radio is host audio,
 not native FM. Windows generic COM devices require one-time registration.

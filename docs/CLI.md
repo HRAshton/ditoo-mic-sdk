@@ -139,3 +139,20 @@ The server logs opcode/action and timestamps, not raw payloads or stream URLs.
 The CLI keeps JSON stdout; interactive prompts go to stderr. Hardware test
 failures return exit 4. Radio status indicates the player process is running,
 not that audio is audible. Radio needs mpv on the host PATH at server startup.
+
+
+Additional structured operations:
+
+| Command | Arguments |
+| --- | --- |
+| alarm-get | none; decoded records if response is exactly 100 bytes |
+| alarm-set | index 0..9, enabled 0/1, hour, minute, week_mask, raw mode, raw trigger, frequency_tenths, volume |
+| sd-list | --start 0..65535, --limit 1..128 (default 100) |
+| notify | raw type code 0..255, text (max 128 UTF-8 bytes) |
+| planner-get | raw slot index |
+| firmware-get | none; raw reply |
+
+Alarm-set overwrites all fields of the selected slot. Preserve fields you
+do not intend to change. SD-list returns count, tracks [{id,title}] and
+next_start (null for last page); incomplete pages return protocol errors.
+The dry-run shows the preliminary count request without reading hardware.

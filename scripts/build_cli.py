@@ -9,7 +9,7 @@ def main():
         entry = Path(directory) / "ditoo_entry.py"
         entry.write_text("from ditoo_mic.cli import main\nraise SystemExit(main())\n", encoding="utf-8")
         subprocess.run([sys.executable, "-m", "PyInstaller", "--onefile", "--name", "ditoo",
-                        "--collect-submodules", "serial", "--collect-submodules", "PIL",
+                        "--copy-metadata", "ditoo-mic-sdk", "--collect-submodules", "serial", "--collect-submodules", "PIL",
                         str(entry)], check=True)
 
 if __name__ == "__main__":

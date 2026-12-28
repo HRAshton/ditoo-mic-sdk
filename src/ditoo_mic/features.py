@@ -6,6 +6,7 @@ remain raw until captured on hardware. No automatic retries of mutations.
 from dataclasses import dataclass
 from typing import Any
 from .protocol import Frame
+from .alarms import Alarm
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,26 @@ def countdown(enabled, minutes, seconds):
     return bytes([3, enabled, minutes, seconds])
 
 
+def notification(code, text):
+    data = text.encode("utf-8")
+    if len(data) > 128:
+        raise ValueError("notification must be at most 128 UTF-8 bytes")
+    return bytes([code, len(data)]) + data
+
+
 FEATURES = {
+    "alarm-set": Feature("Set complete alarm record; raw mode/trigger/frequency fields", 0x43,
+                         (number("index", 0, 9), number("enabled", 0, 1), number("hour", 0, 23),
+                          number("minute", 0, 59), number("week_mask", 0, 127), number("mode"),
+                          number("trigger_mode"), number("frequency_tenths", 0, 12799), number("volume", 0, 100)),
+                         lambda index, enabled, hour, minute, week, mode, trigger, freq, vol:
+                         Alarm(index, bool(enabled), hour, minute, week, mode, trigger, freq, vol).frame().payload),
+    "planner-get": Feature("Read planner slot by raw APK index", 0x57,
+                           (number("index"),), one, True),
+    "notify": Feature("Send explicit notification with raw APK icon/type code", 0x50,
+                      (number("code"), Argument("text", str)), notification),
+    "firmware-get": Feature("Query firmware version (raw)", 0x97, (), lambda: bytes([0]), True),
+
     "tool-get": Feature("Read tool state (raw)", 0x71, (choice("tool", *TOOLS),),
                         lambda tool: one(TOOLS.index(tool)), True),
     "stopwatch": Feature("Start, stop or reset stopwatch", 0x72,
