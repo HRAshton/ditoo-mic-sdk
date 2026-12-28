@@ -1,6 +1,6 @@
 """Authenticated localhost-only ADB-style session manager.
 
-JSON over loopback HTTP; no pickle, remote binding or shell commands.
+JSON over private Unix sockets or loopback HTTP; no pickle or remote binding.
 One daemon serializes all device requests. No write retries.
 """
 from collections import deque
@@ -46,11 +46,20 @@ def rpc(op, *, connect_timeout=1, rpc_timeout=650, **payload):
         set_remaining()
         conn.request("GET", "/challenge", headers={"X-Ditoo-Nonce": client_nonce})
         response = conn.getresponse()
-        challenge = json.loads(read_body(response, 1024))
+        try:
+            challenge = json.loads(read_body(response, 1024))
+        except (ValueError, UnicodeError) as exc:
+            raise OSError("invalid local server challenge") from exc
+        if not isinstance(challenge, dict):
+            raise OSError("invalid local server challenge")
         server_nonce = challenge.get("nonce", "")
         if (response.status != 200 or not isinstance(server_nonce, str)
-                or len(server_nonce) != 64 or not hmac.compare_digest(
-                    str(challenge.get("proof", "")),
+                or len(server_nonce) != 64 or any(c not in "0123456789abcdef" for c in server_nonce)
+                or not isinstance(challenge.get("proof"), str)
+                or len(challenge["proof"]) != 64
+                or any(c not in "0123456789abcdef" for c in challenge["proof"])
+                or not hmac.compare_digest(
+                    challenge["proof"],
                     signature(secret, "server", client_nonce, server_nonce))):
             raise OSError("local server authentication failed; stop old or conflicting daemon")
         if conn.sock is None:

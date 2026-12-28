@@ -125,7 +125,7 @@ Model is discovered when possible, otherwise DitooMic. Explicit --model override
 | radio | play URL / stop / status |
 
 Live commands start the server automatically. Dry-run device operations remain
-offline and do not start it. The server uses a private Unix socket on Linux/macOS and loopback TCP on Windows (127.0.0.1:47653). DITOO_SERVER_PORT explicitly selects loopback TCP on any OS. Both endpoints use mutual HMAC challenge-response; the reusable key in ~/.ditoo/server.key-v2 is never sent. DITOO_HOME must be private (0700 on POSIX, private user ACL on Windows). Stop an older daemon with its original CLI before upgrading. One server per port; no
+offline and do not start it. The server uses a private Unix socket on Linux/macOS and loopback TCP on Windows (127.0.0.1:47653). DITOO_SERVER_PORT explicitly selects loopback TCP on any OS. Both endpoints use mutual HMAC challenge-response (authentication and integrity, not encryption); the reusable key in ~/.ditoo/server.key-v2 is never sent. DITOO_HOME must be private (0700 on POSIX, private user ACL on Windows). Stop an older daemon with its original CLI before upgrading. One server per port; no
 remote exposure or WSL bridge. Connections are serialized; failed writes
 are never retried automatically. Cached connected is not a live guarantee;
 use display-status or doctor --hardware to probe. The core Client drains prior write ACKs with a distinct read barrier before a query, for both direct and daemon use. This relies on ordered firmware replies; reconnect after a failed barrier. Requests have authenticated deadlines and expired queued operations are rejected before dispatch. An already-started device operation is not cancellable and a timeout does not prove it did not execute.
