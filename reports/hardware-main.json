@@ -1,0 +1,329 @@
+{
+  "time_utc": "2026-12-28T12:23:25.529607+00:00",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "model_assumed": "DitooMic",
+  "results": [
+    {
+      "name": "clock-preview-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "clock-format-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "visualizer-custom-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "slot-current",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "slot-duration-get",
+      "status": "response",
+      "bytes": 2,
+      "decoded": true
+    },
+    {
+      "name": "brightness-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "audio-source-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "sd-status",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "save-volume-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "song-name-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "song-name-style-get",
+      "status": "response",
+      "bytes": 4,
+      "decoded": false
+    },
+    {
+      "name": "sd-count",
+      "status": "error",
+      "error": "TimeoutError: no response for opcode 0x7d; unrelated opcodes: none"
+    },
+    {
+      "name": "sd-info",
+      "status": "response",
+      "bytes": 9,
+      "decoded": false
+    },
+    {
+      "name": "sleep-scene-get",
+      "status": "response",
+      "bytes": 10,
+      "decoded": true
+    },
+    {
+      "name": "power-schedule-get",
+      "status": "response",
+      "bytes": 72,
+      "decoded": true
+    },
+    {
+      "name": "power-channel-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "energy-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "startup-voice-volume-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "planner-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "temperature-unit-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "weather-display-get",
+      "status": "response",
+      "bytes": 7,
+      "decoded": false
+    },
+    {
+      "name": "device-info",
+      "status": "error",
+      "error": "TimeoutError: no response for opcode 0xbd; unrelated opcodes: none"
+    },
+    {
+      "name": "auto-connect-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "eye-guard-get",
+      "status": "error",
+      "error": "TimeoutError: no response for opcode 0x22; unrelated opcodes: none"
+    },
+    {
+      "name": "sound-control-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "firmware-get",
+      "status": "error",
+      "error": "TimeoutError: no response for opcode 0x97; unrelated opcodes: 0xf7"
+    },
+    {
+      "name": "display-settings",
+      "status": "response",
+      "bytes": 22,
+      "decoded": true
+    },
+    {
+      "name": "display-status",
+      "status": "response",
+      "bytes": 22,
+      "decoded": true
+    },
+    {
+      "name": "alarm-get",
+      "status": "response",
+      "bytes": 100,
+      "decoded": true
+    },
+    {
+      "name": "power-off-get",
+      "status": "response",
+      "bytes": 2,
+      "decoded": false
+    },
+    {
+      "name": "sleep-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "mic-status",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "karaoke-get",
+      "status": "response",
+      "bytes": 4,
+      "decoded": true
+    },
+    {
+      "name": "volume-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "playback-get",
+      "status": "response",
+      "bytes": 1,
+      "decoded": false
+    },
+    {
+      "name": "tool-get:stopwatch",
+      "status": "response",
+      "bytes": 2,
+      "decoded": false
+    },
+    {
+      "name": "tool-get:scoreboard",
+      "status": "response",
+      "bytes": 6,
+      "decoded": false
+    },
+    {
+      "name": "tool-get:noise",
+      "status": "response",
+      "bytes": 2,
+      "decoded": false
+    },
+    {
+      "name": "tool-get:countdown",
+      "status": "response",
+      "bytes": 4,
+      "decoded": false
+    },
+    {
+      "name": "record:status",
+      "status": "response",
+      "bytes": 1,
+      "decoded": true
+    },
+    {
+      "name": "sd-list",
+      "status": "response",
+      "count": 0
+    },
+    {
+      "name": "celebration-list",
+      "status": "response",
+      "count": 10
+    },
+    {
+      "name": "brightness",
+      "status": "readback-match",
+      "original": 93,
+      "requested": 40,
+      "actual": 40
+    },
+    {
+      "name": "brightness:restore",
+      "status": "readback-match",
+      "expected": 93,
+      "actual": 93
+    },
+    {
+      "name": "volume",
+      "status": "readback-match",
+      "original": 0,
+      "requested": 1,
+      "actual": 1
+    },
+    {
+      "name": "volume:restore",
+      "status": "readback-match",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "clock-format-set",
+      "status": "readback-match"
+    },
+    {
+      "name": "clock-format-set:restore",
+      "status": "readback-match"
+    },
+    {
+      "name": "temperature-unit",
+      "status": "readback-match"
+    },
+    {
+      "name": "temperature-unit:restore",
+      "status": "readback-match"
+    },
+    {
+      "name": "save-volume-set",
+      "status": "readback-match"
+    },
+    {
+      "name": "save-volume-set:restore",
+      "status": "readback-match"
+    },
+    {
+      "name": "karaoke-set",
+      "status": "mismatch"
+    },
+    {
+      "name": "karaoke-set:restore",
+      "status": "readback-match"
+    },
+    {
+      "name": "image",
+      "status": "sent-visual-check-needed"
+    },
+    {
+      "name": "animation",
+      "status": "sent-visual-check-needed"
+    },
+    {
+      "name": "clock restore",
+      "status": "readback-match",
+      "mode": 0
+    },
+    {
+      "name": "persistent assets, schedules, recording and streaming",
+      "status": "skipped",
+      "reason": "May overwrite stored data or capture private audio"
+    }
+  ]
+}

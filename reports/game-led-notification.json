@@ -1,0 +1,22 @@
+[
+  {
+    "test": "game",
+    "mode": 5,
+    "observation": "User saw a start screen during the sequence; gameplay unconfirmed"
+  },
+  {
+    "test": "led-text",
+    "mode": 5,
+    "observation": "Isolated HELLO 123 test did not display text; user saw time and heart"
+  },
+  {
+    "test": "notification",
+    "mode": 5,
+    "observation": "User saw an Instagram-like logo during the sequence"
+  },
+  {
+    "test": "restore",
+    "slot": 0,
+    "mode": 5
+  }
+]

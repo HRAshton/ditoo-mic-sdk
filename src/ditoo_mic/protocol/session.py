@@ -82,22 +82,31 @@ class ProtocolSession:
         self.pending.clear()
         self._write(frame)
         end = monotonic() + self.timeout
-        for response in self.read_frames(end):
-            if response.opcode != Command.ACK or not response.payload:
-                continue
-            if response.payload[0] != frame.opcode:
-                continue
-            if len(response.payload) < 2:
-                raise ProtocolError("truncated acknowledgement")
-            data = response.payload[2:]
-            if frame.opcode == Command.EXTENDED:
-                if not data or data[0] != frame.payload[0]:
+        unexpected = set()
+        try:
+            for response in self.read_frames(end):
+                if response.opcode != Command.ACK or not response.payload:
+                    unexpected.add(response.opcode)
                     continue
-                data = data[1:]
-            if response.payload[1] != 0x55:
-                raise ProtocolError("device returned non-success status")
-            return data
-        raise TimeoutError("no matching device response")
+                if response.payload[0] != frame.opcode:
+                    unexpected.add(response.payload[0])
+                    continue
+                if len(response.payload) < 2:
+                    raise ProtocolError("truncated acknowledgement")
+                data = response.payload[2:]
+                if frame.opcode == Command.EXTENDED:
+                    if not data or data[0] != frame.payload[0]:
+                        continue
+                    data = data[1:]
+                if response.payload[1] != 0x55:
+                    raise ProtocolError("device returned non-success status")
+                return data
+        except TimeoutError as exc:
+            detail = ", ".join(f"0x{op:02x}" for op in sorted(unexpected)) or "none"
+            raise TimeoutError(
+                f"no response for opcode 0x{frame.opcode:02x}; unrelated opcodes: {detail}"
+            ) from exc
+        raise TimeoutError(f"no response for opcode 0x{frame.opcode:02x}")
 
 
     def discard_buffered_frames(self):

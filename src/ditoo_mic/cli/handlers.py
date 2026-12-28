@@ -64,7 +64,8 @@ def execute(a):
         return 0
     if a.command in ("animation-save","asset-set","planner-set","boot-asset"):
         if not a.dry_run and not a.experimental:
-            raise ValueError("live native asset transfers require --experimental")
+            raise ValueError("animation-save requires --allow-overwrite" if a.command == "animation-save"
+                             else "live native asset transfers require --experimental")
         path=Path(a.path)
         if a.encoded:
             if not 1 <= path.stat().st_size <= MAX_SLOT_BYTES:
@@ -85,13 +86,14 @@ def execute(a):
                      start_minute=a.start_minute,end_hour=a.end_hour,end_minute=a.end_minute,
                      voice=bool(a.voice),play_mode=a.play_mode,week_mask=a.week_mask)
         if a.dry_run:
-            emit({"ok":True,"status":"dry-run","experimental":True,"encoded_bytes":len(encoded),
+            emit({"ok":True,"status":"dry-run",**({"experimental":True} if a.command != "animation-save" else {}),
+                  "encoded_bytes":len(encoded),
                   "packets_hex":[p.encode().hex(" ") for p in packets]})
             return 0
         with session(a) as client:
             result=(client.save_encoded_animation(encoded,a.slot,allow_experimental=True)
                     if a.command=="animation-save" else client.send_assets(packets,allow_experimental=True))
-        emit({"ok":True,**result,"experimental":True})
+        emit({"ok":True,**result,**({"experimental":True} if a.command != "animation-save" else {})})
         return 0
     if a.command == "led-font-text":
         if not a.dry_run and not a.experimental:

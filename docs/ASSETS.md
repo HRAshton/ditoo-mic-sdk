@@ -13,17 +13,24 @@ ditoo clock
 
 Transient animation uploads accept 2–255 frames and up to 51,200 encoded bytes. Each frame duration is 1–65,535 ms. These are SDK limits, not measured firmware capacity.
 
-## Persistent animation slots (experimental)
+## Persistent animation slots
 
 Use an expendable slot. Uploading replaces channel contents; individual stored assets cannot be listed or restored reliably by the SDK.
 
 ```sh
 ditoo --dry-run animation-save loop.gif --slot 0
-ditoo animation-save loop.gif --slot 0 --experimental
+ditoo animation-save loop.gif --slot 0 --allow-overwrite
 ditoo slot-select 0
 ```
 
-The candidate pixel encoding for stored content has not been verified on hardware. --encoded accepts an already device-encoded binary file instead of an image. The SDK limits persistent data to 512,000 bytes; actual storage capacity is unknown. The upload path supports up to 10,000 input image frames within that byte limit.
+On the Windows DitooMic connection, a two-frame heart uploaded to slot 0
+displayed correctly after selecting the slot, including after a power cycle
+and reselection. Other payloads remain untested. `--experimental` remains an alias for
+`--allow-overwrite`. The Python API retains `allow_experimental=True` for
+compatibility. `--encoded` accepts an already device-encoded binary file
+instead of an image. The SDK limits persistent data to 512,000 bytes; actual
+storage capacity is unknown. The upload path supports up to 10,000 input image
+frames within that byte limit.
 
 `transfer-sent` and `saved_verified: false` mean the host sent the transfer and handled observed resend requests. They do not establish successful storage. Verify by selecting the slot and power cycling. `slot-clear SLOT` erases that channel.
 

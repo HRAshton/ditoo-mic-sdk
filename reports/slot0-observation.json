@@ -1,0 +1,13 @@
+{
+  "device": "DitooMic on Windows",
+  "slot": 0,
+  "transfer": "transfer-sent",
+  "chunks": 1,
+  "retransmissions": 0,
+  "display_mode": 5,
+  "selected_slot": 0,
+  "visual_confirmation": "User observed a blinking heart",
+  "power_cycle_retention": "User confirmed blinking heart after off/on and slot 0 reselection",
+  "microSD_present": false,
+  "recording": "skipped; no microSD card"
+}

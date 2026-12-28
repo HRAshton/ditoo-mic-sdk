@@ -67,3 +67,16 @@ DOMAIN_COMMANDS = {
     "tools": tools_commands,
     "settings": settings_commands,
 }
+
+# Publish scoped evidence through both the SDK registry and CLI schemas.
+from dataclasses import replace
+from ..evidence import COMMAND_EVIDENCE
+
+for _name, _evidence in COMMAND_EVIDENCE.items():
+    _spec = replace(COMMAND_SPECS[_name], evidence=_evidence)
+    COMMAND_SPECS[_name] = _spec
+    if _name in FEATURES:
+        FEATURES[_name] = _spec
+    for _domain in DOMAIN_COMMANDS.values():
+        if _name in _domain:
+            _domain[_name] = _spec

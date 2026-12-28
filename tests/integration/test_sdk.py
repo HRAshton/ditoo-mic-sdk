@@ -50,10 +50,19 @@ class ProtocolTests(unittest.TestCase):
 
     def test_karaoke(self):
         cfg = KaraokeConfig(True, False, True, VoiceMode.ROBOT)
-        self.assertEqual(cfg.frame().payload, bytes.fromhex("1e 01 01 00 01 07") + bytes(8))
-        self.assertEqual(KaraokeConfig.from_response(bytes([1, 0, 1, 7])), cfg)
+        self.assertEqual(cfg.frame().payload, bytes.fromhex("1e 01 00 01 01 07") + bytes(8))
+        self.assertEqual(KaraokeConfig.from_response(bytes([0, 1, 1, 7])), cfg)
         with self.assertRaises(ValueError):
             KaraokeConfig(False, False, False, VoiceMode.EDM_C).frame("DitooMic5")
+
+    def test_karaoke_wire_flag_order(self):
+        for streaming in (False, True):
+            for original in (False, True):
+                for lower in (False, True):
+                    config = KaraokeConfig(streaming, original, lower, VoiceMode.ROBOT)
+                    wire = bytes([original, lower, streaming, 7])
+                    self.assertEqual(config.frame().payload, bytes([0x1E, 1]) + wire + bytes(8))
+                    self.assertEqual(KaraokeConfig.from_response(wire), config)
 
     def test_time(self):
         self.assertEqual(clock(datetime(2026, 12, 28, 3, 4, 5)).payload,
@@ -75,7 +84,7 @@ class ProtocolTests(unittest.TestCase):
         config = KaraokeConfig(True, False, True, VoiceMode.ROBOT)
         stale = encode(4, bytes.fromhex("bd 55 1e 00 00 00 06"))
         barrier = encode(4, bytes([0x46, 0x55]) + bytes(7))
-        fresh = encode(4, bytes.fromhex("bd 55 1e 01 00 01 07"))
+        fresh = encode(4, bytes.fromhex("bd 55 1e 00 01 01 07"))
         t = FakeTransport([stale[:4], stale[4:] + barrier, fresh])
         with Client(t) as client:
             client.set_karaoke(config)

@@ -72,3 +72,10 @@ class ArchitectureTests(unittest.TestCase):
     def test_karaoke_model_guard(self):
         with self.assertRaises(ValueError):
             build_feature("karaoke-set",0,0,0,1,model="DitooMic5")
+
+    def test_evidence_is_scoped(self):
+        self.assertIn("readback", COMMAND_SPECS["brightness"].schema()["evidence"])
+        self.assertIn("response observed", COMMAND_SPECS["volume-get"].schema()["evidence"])
+        self.assertEqual(COMMAND_SPECS["karaoke-set"].schema()["evidence"],
+                         "hardware verification pending")
+        self.assertIn("status action", COMMAND_SPECS["record"].schema()["evidence"])

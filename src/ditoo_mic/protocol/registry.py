@@ -43,6 +43,7 @@ class CommandSpec:
     decoder: Callable[[bytes], object] | None = None
     model_encoder: Callable[..., bytes] | None = None
     query_when: Callable[..., bool] | None = None
+    evidence: str = "hardware verification pending"
 
     def frame(self, *values, model="DitooMic"):
         if len(values) != len(self.args):
@@ -59,7 +60,7 @@ class CommandSpec:
 
     def schema(self):
         return {"description": self.description, "effect": "depends on action" if self.query_when else ("read" if self.query else "write"),
-                "evidence": "hardware verification pending",
+                "evidence": self.evidence,
                 "input_schema": {"type": "object", "properties": {a.name: a.schema() for a in self.args},
                                  "required": [a.name for a in self.args], "additionalProperties": False}}
 

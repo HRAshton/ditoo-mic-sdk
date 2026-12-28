@@ -55,7 +55,7 @@ class KaraokeConfig:
                (self.streaming, self.original, self.lower_background)):
             raise ValueError("karaoke switches must be booleans")
         return Frame(Command.EXTENDED, bytes([
-            0x1E, 1, self.streaming, self.original, self.lower_background, mode
+            0x1E, 1, self.original, self.lower_background, self.streaming, mode
         ]) + bytes(8))
 
     @classmethod
@@ -63,7 +63,9 @@ class KaraokeConfig:
         if len(data) < 4 or any(x not in (0, 1) for x in data[:3]):
             raise ProtocolError("invalid karaoke configuration")
         try:
-            return cls(bool(data[0]), bool(data[1]), bool(data[2]), VoiceMode(data[3]))
+            # The Android sound-control screen sends original sound, lower
+            # background, live/PC mode, then the voice preset.
+            return cls(bool(data[2]), bool(data[0]), bool(data[1]), VoiceMode(data[3]))
         except ValueError as exc:
             raise ProtocolError("unknown voice mode") from exc
 

@@ -39,14 +39,26 @@ class ExtendedTests(unittest.TestCase):
             text = title.encode("utf-16-be")
             return ack(7, i.to_bytes(2,"little") + len(text).to_bytes(2,"little") + text)
         combined = item(0, "A") + item(1, "B") + ack(0x14)
-        t = MockTransport([ack(0x7D, b"\x03\x00"), combined[:9], combined[9:]])
+        t = MockTransport([ack(0x15, b"\x01"), ack(0x7D, b"\x03\x00"), combined[:9], combined[9:]])
         with Client(t) as c:
             result = c.list_sd(0, 2)
         self.assertEqual(result, {"count":3, "tracks":[{"id":0,"title":"A"},{"id":1,"title":"B"}],"next_start":2})
-        self.assertEqual(t.sent[1], Frame(7, bytes([0,0,1,0])).encode())
+        self.assertEqual(t.sent[2], Frame(7, bytes([0,0,1,0])).encode())
 
     def test_sd_incomplete(self):
-        t = MockTransport([ack(0x7D, b"\x01\x00"), ack(0x14)])
+        t = MockTransport([ack(0x15, b"\x01"), ack(0x7D, b"\x01\x00"), ack(0x14)])
+        with Client(t) as c:
+            with self.assertRaises(ProtocolError):
+                c.list_sd()
+
+    def test_sd_without_card_does_not_request_count(self):
+        t = MockTransport([ack(0x15, b"\x00")])
+        with Client(t) as c:
+            self.assertEqual(c.list_sd(), {"count": 0, "tracks": [], "next_start": None})
+        self.assertEqual(t.sent, [Frame(0x15).encode()])
+
+    def test_sd_rejects_unknown_presence(self):
+        t = MockTransport([ack(0x15, b"\xff")])
         with Client(t) as c:
             with self.assertRaises(ProtocolError):
                 c.list_sd()

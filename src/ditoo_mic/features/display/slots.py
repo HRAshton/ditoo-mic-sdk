@@ -1,4 +1,8 @@
-"""Experimental persistent slot transfer using the 8C protocol."""
+"""Persistent slot transfer using the 8C protocol.
+
+Slot 0 displayed a test animation on Windows DitooMic before and after a
+power cycle. Other payloads remain unverified.
+"""
 from time import monotonic, sleep
 from .packets import slot_upload_packets
 from .pixels import MAX_SLOT_BYTES
