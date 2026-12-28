@@ -1,4 +1,4 @@
-"""Core legacy commands in the shared registry."""
+"""Core device commands in the shared registry."""
 from dataclasses import asdict
 from datetime import datetime
 from ..protocol.registry import CommandSpec, ArgumentSpec, number, choice, binary, empty, one

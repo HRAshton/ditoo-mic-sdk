@@ -33,7 +33,7 @@ COMMANDS = {
 from time import monotonic
 
 def list_celebrations(self):
-    """Read all ten 53 records; the APK completes on record index 9."""
+    """Read all ten indexed celebration records (opcode 53)."""
     self._synchronize()
     self.discard_buffered_frames()
     self.send(Frame(0x53))

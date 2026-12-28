@@ -1,4 +1,4 @@
-"""Device asset envelopes for NewMode 16x16, APK-derived and experimental."""
+"""Experimental device asset envelopes for the 16x16 display."""
 from ...protocol import Frame
 
 

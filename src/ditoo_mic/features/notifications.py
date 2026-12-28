@@ -10,9 +10,9 @@ def notification(code, text):
 
 
 COMMANDS = {
-    "notification-preview": Feature("Preview notification icon (app index)",0x50,
+    "notification-preview": Feature("Preview notification icon (index)",0x50,
                                     (number("index",0,254),),lambda i: one(i+int(i>=8))),
     "notification-reset": Feature("Reset notification configuration", 0x84,(),empty),
-    "notify": Feature("Send explicit notification with raw APK icon/type code", 0x50,
+    "notify": Feature("Send explicit notification with raw icon/type code", 0x50,
                       (number("code"), Argument("text", str)), notification),
 }
