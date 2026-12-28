@@ -5,71 +5,71 @@ One daemon serializes all device requests. No write retries.
 """
 from collections import deque
 from datetime import datetime, timezone
-from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from .ipc import (token, endpoint, connection, signature, read_body, serve_endpoint,
+                  check_deadline, run_queued, MAX_BODY, MAX_RPC_SECONDS)
 import hmac
+import math
 import json
 import os
-import re
 import secrets
 import subprocess
 import sys
 from threading import RLock, Thread
 from time import monotonic, sleep
 from .client import Client
-from .devices import Device, Registry, private_home
+from .devices import Device, Registry
 from .protocol import Frame, ProtocolError, decode
 from .radio import Radio
-
-MAX_BODY = 2_000_000
-HOST = "127.0.0.1"
-
-
-def port():
-    value = int(os.getenv("DITOO_SERVER_PORT", "47653"))
-    if not 1024 <= value <= 65535:
-        raise ValueError("invalid DITOO_SERVER_PORT")
-    return value
-
-
-def token():
-    path = private_home() / "server.token"
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        for _ in range(20):
-            value = path.read_text(encoding="ascii").strip()
-            if re.fullmatch(r"[0-9a-f]{64}", value):
-                return value
-            sleep(.05)
-        raise OSError("invalid server token file")
-    value = secrets.token_hex(32)
-    with os.fdopen(fd, "w", encoding="ascii") as stream:
-        stream.write(value)
-    return value
-
 
 class ServerUnavailable(OSError):
     pass
 
 
 def rpc(op, *, connect_timeout=1, rpc_timeout=650, **payload):
-    conn = HTTPConnection(HOST, port(), timeout=connect_timeout)
+    if not math.isfinite(rpc_timeout) or not 0 < rpc_timeout <= MAX_RPC_SECONDS:
+        raise ValueError("invalid RPC timeout")
+    deadline = monotonic() + rpc_timeout
+    conn = connection(endpoint(), min(connect_timeout, rpc_timeout))
     try:
         try:
             conn.connect()
         except OSError as exc:
             raise ServerUnavailable("local ditoo server not reachable") from exc
-        conn.sock.settimeout(rpc_timeout)
-        body = json.dumps({"op": op, **payload}).encode()
+
+        def set_remaining():
+            conn.sock.settimeout(check_deadline(deadline))
+
+        # Authenticate the endpoint before sending even a signed command.
+        secret = token()
+        client_nonce = secrets.token_hex(32)
+        set_remaining()
+        conn.request("GET", "/challenge", headers={"X-Ditoo-Nonce": client_nonce})
+        response = conn.getresponse()
+        challenge = json.loads(read_body(response, 1024))
+        server_nonce = challenge.get("nonce", "")
+        if (response.status != 200 or not isinstance(server_nonce, str)
+                or len(server_nonce) != 64 or not hmac.compare_digest(
+                    str(challenge.get("proof", "")),
+                    signature(secret, "server", client_nonce, server_nonce))):
+            raise OSError("local server authentication failed; stop old or conflicting daemon")
+        if conn.sock is None:
+            raise OSError("authentication connection closed")
+
+        body = json.dumps({"op": op, **payload, "deadline": deadline},
+                          allow_nan=False).encode()
         if len(body) > MAX_BODY:
             raise ValueError("request exceeds local server limit")
-        conn.request("POST", "/rpc", body, {"Authorization": "Bearer " + token(),
-                     "Content-Type": "application/json"})
+        set_remaining()
+        conn.request("POST", "/rpc", body,
+                     {"X-Ditoo-Proof": signature(secret, "request", client_nonce, server_nonce, body),
+                      "Content-Type": "application/json"})
+        set_remaining()
         response = conn.getresponse()
-        raw = response.read(MAX_BODY + 1)
-        if len(raw) > MAX_BODY:
-            raise OSError("server response too large")
+        raw = read_body(response, MAX_BODY)
+        if not hmac.compare_digest(response.getheader("X-Ditoo-Proof", ""),
+                                   signature(secret, "response", client_nonce, server_nonce, raw)):
+            raise OSError("local server response authentication failed")
         result = json.loads(raw)
         if not result.get("ok"):
             error = result.get("error", "server error")
@@ -123,7 +123,6 @@ class Manager:
         self.registry = registry or Registry()
         self.factory = factory
         self.sessions = {}
-        self.dirty = set()
         self.events = deque(maxlen=200)
         self.radio = Radio()
 
@@ -133,7 +132,6 @@ class Manager:
 
     def close(self, device):
         entry = self.sessions.pop(device, None)
-        self.dirty.discard(device)
         if entry:
             try:
                 entry[1].__exit__(None, None, None)
@@ -173,6 +171,9 @@ class Manager:
 
     def dispatch(self, p):
         op = p["op"]
+        deadline = p.get("deadline")
+        if deadline is not None:
+            check_deadline(deadline)
         if op == "ping":
             return {"status": "running", "version": 1}
         if op == "logs":
@@ -208,7 +209,6 @@ class Manager:
                 client = self.session(d, timeout)
                 if op == "probe":
                     client.get_display_status()
-                    self.dirty.discard(d.id)
                 if op == "connect":
                     self.registry.save(d)
                 return {"device": d.to_dict(), "state": "connected"}
@@ -219,20 +219,16 @@ class Manager:
             raise ValueError("unknown server operation")
         try:
             client = self.session(d, timeout)
-            if d.id in self.dirty:
-                # Barrier for prior writes before any next device operation.
-                client.get_display_status()
-                self.dirty.discard(d.id)
+            if deadline is not None:
+                check_deadline(deadline)
             if op == "slot-upload":
                 result = client.save_encoded_animation(bytes.fromhex(p["encoded"]),p["slot"],
                             allow_experimental=p.get("allow_experimental") is True)
-                self.dirty.add(d.id)
                 self.event("slot-upload",d.id,chunks=result["chunks"])
                 return result
             if op == "asset-upload":
                 result = client.send_assets([decode(bytes.fromhex(h)) for h in p["packets"]],
                             allow_experimental=p.get("allow_experimental") is True)
-                self.dirty.add(d.id)
                 self.event("asset-upload",d.id,packets=len(p["packets"]))
                 return result
             if op == "celebration-list":
@@ -246,7 +242,6 @@ class Manager:
                 if len(packets) > 256:
                     raise ValueError("too many display packets")
                 client.show_packets(packets, switch=p.get("switch", True))
-                self.dirty.add(d.id)
                 self.event("display", d.id, packets=len(packets))
                 return {"status": "sent"}
             frame = decode(bytes.fromhex(p["frame"]))
@@ -255,7 +250,6 @@ class Manager:
                 self.event("query", d.id, opcode=frame.opcode)
                 return {"hex": data.hex()}
             client.send(frame)
-            self.dirty.add(d.id)
             self.event("send", d.id, opcode=frame.opcode)
             return {"status": "sent"}
         except (OSError, ValueError):
@@ -268,54 +262,96 @@ def serve():
     secret = token()
     manager = Manager()
     lock = RLock()
+    stopping = False
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def setup(self):
             super().setup()
             self.connection.settimeout(15)
+            self.challenge = None
 
         def log_message(self, *args):
             pass
 
-        def do_POST(self):
-            status = 200
-            try:
-                if self.path != "/rpc" or not hmac.compare_digest(
-                        self.headers.get("Authorization", ""), "Bearer " + secret):
-                    status = 403
-                    raise ValueError("server authentication failed")
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= MAX_BODY:
-                    raise ValueError("invalid request size")
-                payload = json.loads(self.rfile.read(size))
-                if payload["op"] == "ping":
-                    result = {"status": "running", "version": 1}
-                else:
-                    with lock:
-                        if payload["op"] == "shutdown":
-                            manager.close_all()
-                            result = {"status": "stopped"}
-                            Thread(target=self.server.shutdown, daemon=True).start()
-                        else:
-                            result = manager.dispatch(payload)
-                output = {"ok": True, "result": result}
-            except (ValueError, OSError, KeyError, TypeError) as exc:
-                output = {"ok": False, "type": type(exc).__name__, "error": str(exc)}
-            data = json.dumps(output).encode()
+        def respond(self, status, output, *, proof=None, close=True):
+            data = json.dumps(output, allow_nan=False).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            if proof:
+                self.send_header("X-Ditoo-Proof", proof(data))
+            self.send_header("Connection", "close" if close else "keep-alive")
             self.end_headers()
+            self.close_connection = close
             try:
                 self.wfile.write(data)
             except OSError:
                 pass
 
-    class LocalServer(ThreadingHTTPServer):
-        daemon_threads = True
-        allow_reuse_address = os.name != "nt"
+        def do_GET(self):
+            nonce = self.headers.get("X-Ditoo-Nonce", "")
+            if (self.path != "/challenge" or len(nonce) != 64
+                    or any(c not in "0123456789abcdef" for c in nonce)
+                    or self.challenge is not None):
+                self.respond(403, {"ok": False, "error": "invalid challenge"})
+                return
+            server_nonce = secrets.token_hex(32)
+            self.challenge = (nonce, server_nonce, monotonic() + 15)
+            self.respond(200, {"nonce": server_nonce,
+                               "proof": signature(secret, "server", nonce, server_nonce)},
+                         close=False)
 
-    with LocalServer((HOST, port()), Handler) as server:
+        def do_POST(self):
+            nonlocal stopping
+            challenge, self.challenge = self.challenge, None  # single-use, connection-scoped
+            if self.path != "/rpc" or challenge is None or monotonic() >= challenge[2]:
+                self.respond(403, {"ok": False, "error": "server authentication failed"})
+                return
+            nonce, server_nonce, _ = challenge
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= MAX_BODY:
+                    raise ValueError("invalid request size")
+                raw = self.rfile.read(size)
+                if len(raw) != size or not hmac.compare_digest(
+                        self.headers.get("X-Ditoo-Proof", ""),
+                        signature(secret, "request", nonce, server_nonce, raw)):
+                    self.respond(403, {"ok": False, "error": "server authentication failed"})
+                    return
+            except (ValueError, OSError):
+                self.respond(400, {"ok": False, "error": "invalid request"})
+                return
+
+            def dispatch():
+                nonlocal stopping
+                if stopping:
+                    raise OSError("server is stopping")
+                if payload["op"] == "shutdown":
+                    stopping = True
+                    manager.close_all()
+                    Thread(target=self.server.shutdown, daemon=True).start()
+                    return {"status": "stopped"}
+                return manager.dispatch(payload)
+
+            try:
+                payload = json.loads(raw)
+                deadline = payload["deadline"]
+                check_deadline(deadline)
+                if payload["op"] == "ping":
+                    result = {"status": "running", "version": 2}
+                else:
+                    result = run_queued(lock, deadline, dispatch)
+                output = {"ok": True, "result": result}
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                output = {"ok": False, "type": type(exc).__name__, "error": str(exc)}
+            self.respond(200, output,
+                         proof=lambda data: signature(secret, "response", nonce, server_nonce, data))
+
+    with serve_endpoint(endpoint(for_server=True), Handler) as server:
+        # Test/foreground readiness signal emitted only after the socket is bound.
+        print("READY " + str(server.server_address), flush=True)
         try:
             server.serve_forever()
         finally:

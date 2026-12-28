@@ -51,7 +51,7 @@ class WorkflowTests(unittest.TestCase):
                 data = m.dispatch({"op":"request", "target":target, "frame":Frame(0x09).encode().hex()})
                 self.assertEqual(data["hex"], "2a")
                 factory.assert_called_once()
-                self.assertEqual(client.get_display_status.call_count, 2)
+                self.assertEqual(client.get_display_status.call_count, 1)  # Client owns ACK synchronization
                 m.dispatch({"op":"disconnect", "target":target})
                 client.__exit__.assert_called_once()
 
